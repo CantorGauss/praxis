@@ -9,18 +9,51 @@
     computeAwards,
     MIN_LINES_FOR_REVIEW,
     sceneStats,
+    strategistAward,
   } from "../services/review";
 
   const s = $derived(t());
   let sheetEl = $state<HTMLDivElement | null>(null);
 
   const stats = $derived(sceneStats(app.messages));
-  const awards = $derived(computeAwards(app.messages, app.sceneCast));
   const entry = $derived(
     app.currentConversationId ? app.reviews[app.currentConversationId] : undefined,
   );
   const review = $derived(entry?.review ?? null);
   const tooEarly = $derived(stats.lines < MIN_LINES_FOR_REVIEW);
+
+  const goals = $derived(app.curtainGoals);
+  const judged = $derived(
+    app.currentConversationId ? app.verdicts[app.currentConversationId] : undefined,
+  );
+  const verdicts = $derived(judged?.verdicts ?? []);
+  const strategist = $derived(strategistAward(verdicts));
+  const awards = $derived([
+    ...(strategist ? [strategist] : []),
+    ...computeAwards(app.messages, app.sceneCast),
+  ]);
+  let goalsEl = $state<HTMLUListElement | null>(null);
+
+  // Les tampons tombent un à un ; chaque objectif atteint fait une gerbe.
+  const STAMP_STAGGER_MS = 180;
+  const STAMP_LAND_MS = 380;
+  let lastVerdictStatus: string | undefined = undefined;
+  $effect(() => {
+    const status = judged?.status;
+    const appeared = lastVerdictStatus === "loading" && status === "ready";
+    lastVerdictStatus = status;
+    if (!appeared || !app.curtainCallOpen) return;
+    void tick().then(() => {
+      goalsEl?.querySelectorAll<HTMLElement>(":scope > li").forEach((card, i) => {
+        const stamp = card.querySelector<HTMLElement>(".stamp.won");
+        if (!stamp) return;
+        setTimeout(() => {
+          const box = stamp.getBoundingClientRect();
+          if (box.width) sceneFx.burst(box.left + box.width / 2, box.top + box.height / 2, "✨", 10);
+        }, i * STAMP_STAGGER_MS + STAMP_LAND_MS);
+      });
+    });
+  });
 
   // Le public réagit à la note, une fois, au moment où la critique paraît.
   let lastStatus: string | undefined = undefined;
@@ -115,6 +148,47 @@
             >
               {review ? s.curtainCall.rewrite : s.curtainCall.retry}
             </button>
+          </div>
+        {/if}
+
+        {#if !tooEarly && goals.length > 0}
+          <!-- Les masques tombent : ce que chacun voulait, cachait, et ce qu'il en reste. -->
+          <h3 class="section-title"><span aria-hidden="true">🗝️</span> {s.curtainCall.goalsTitle}</h3>
+          <ul class="goals" bind:this={goalsEl}>
+            {#each goals as goal, i (goal.personaId)}
+              {@const verdict = verdicts.find((v) => v.personaId === goal.personaId)}
+              <li style:--i={i} style:--c={personaAccent(goal.personaId)}>
+                <Avatar size={34} personaId={goal.personaId} fallbackName={goal.name} />
+                <div class="goal-copy">
+                  <span class="goal-name">{goal.name}</span>
+                  <p><span class="goal-label">{s.curtainCall.wanted}</span> {goal.goal}</p>
+                  {#if goal.secret}
+                    <p>
+                      <span class="goal-label">{s.curtainCall.hid}</span> {goal.secret}
+                      {#if verdict && verdict.secretOut !== null}
+                        <span class="secret-badge" class:out={verdict.secretOut}>
+                          {verdict.secretOut ? s.curtainCall.secretOut : s.curtainCall.secretKept}
+                        </span>
+                      {/if}
+                    </p>
+                  {/if}
+                  {#if verdict?.reason}<q>{verdict.reason}</q>{/if}
+                </div>
+                {#if verdict}
+                  <span class="stamp {verdict.outcome}">{s.curtainCall.outcomes[verdict.outcome]}</span>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+          <div class="review-actions">
+            {#if judged?.status === "loading"}
+              <span class="pencil small"><span aria-hidden="true">⚖️</span> {s.curtainCall.judging}</span>
+            {:else if judged?.status === "failed"}
+              <span class="pencil small">{s.curtainCall.judgeFailed}</span>
+            {/if}
+            {#if judged?.status === "failed" || (judged?.status === "ready" && verdicts.length < goals.length)}
+              <button class="btn" onclick={() => void app.requestVerdicts()}>{s.curtainCall.judgeRetry}</button>
+            {/if}
           </div>
         {/if}
 
@@ -259,6 +333,8 @@
 
   .scroll {
     overflow-y: auto;
+    /* Un tampon qui tombe déborde un instant : pas de barre horizontale pour si peu. */
+    overflow-x: hidden;
     padding: 22px 24px 26px;
   }
 
@@ -345,7 +421,8 @@
     font-style: italic;
   }
 
-  .awards-title {
+  .awards-title,
+  .section-title {
     margin: 22px 0 12px;
     color: var(--text);
     font-family: var(--font-stage);
@@ -412,6 +489,107 @@
     font-size: 11.5px;
   }
 
+  .goals {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .goals li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--border-soft);
+    border-left: 3px solid var(--c);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--c) 6%, var(--bg-panel));
+  }
+
+  .goal-copy {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .goal-name {
+    color: var(--text);
+    font-weight: 600;
+    font-size: 14px;
+  }
+
+  .goal-copy p {
+    margin: 0;
+    color: var(--text-soft);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .goal-label {
+    color: var(--text-faint);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .secret-badge {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 0 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    white-space: nowrap;
+    color: var(--text-soft);
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+  }
+
+  .secret-badge.out {
+    color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
+  }
+
+  .goal-copy q {
+    margin-top: 2px;
+    color: var(--text);
+    font-family: var(--font-stage);
+    font-style: italic;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  /* Le verdict, comme un coup de tampon en marge du programme. */
+  .stamp {
+    --stamp: var(--accent);
+    flex-shrink: 0;
+    align-self: center;
+    padding: 4px 10px;
+    border: 2px solid var(--stamp);
+    border-radius: 6px;
+    color: var(--stamp);
+    font-family: var(--font-stage);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    transform: rotate(-8deg);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stamp) 30%, transparent);
+  }
+
+  .stamp.won {
+    --stamp: var(--ok);
+  }
+
+  .stamp.lost {
+    --stamp: var(--danger);
+  }
+
   .award-copy q {
     color: var(--text-soft);
     font-family: var(--font-stage);
@@ -443,6 +621,11 @@
       animation-delay: calc(0.6s + var(--i) * 0.08s);
     }
 
+    .stamp {
+      animation: stamp-in 0.38s cubic-bezier(0.5, 0, 0.75, 0) both;
+      animation-delay: calc(var(--i) * 0.18s);
+    }
+
     .pencil > span {
       display: inline-block;
       animation: scribble 0.6s ease-in-out infinite alternate;
@@ -466,6 +649,12 @@
   @keyframes star-pop {
     0% { transform: scale(0.6) rotate(-40deg); }
     100% { transform: scale(1) rotate(0); }
+  }
+
+  /* Le tampon arrive de haut, grossi, et s'écrase en place. */
+  @keyframes stamp-in {
+    0% { transform: scale(1.9) rotate(-20deg); }
+    100% { transform: scale(1) rotate(-8deg); }
   }
 
   @keyframes award-in {

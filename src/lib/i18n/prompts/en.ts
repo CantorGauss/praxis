@@ -570,7 +570,8 @@ export const enPrompts: PromptPack = {
       `Cast:\n${roster}\n\n` +
       (objectives
         ? `What each of them secretly wanted (the programme let you in on it):\n${objectives}\n` +
-          `Say who got what they wanted, who got outplayed, which secret came out.\n\n`
+          `Say who got what they wanted, who got outplayed, which secret came out; ` +
+          `where a verdict is given, follow it.\n\n`
         : "") +
       `The play:\n${transcript}\n\n` +
       "Curtain. Write your review.",
@@ -646,6 +647,35 @@ export const enPrompts: PromptPack = {
     assignedLine: (name, goal) => `- ${name} wants: ${goal}`,
     goalLine: (name, goal, secret) =>
       `- ${name} wants: ${goal}` + (secret ? ` (hiding: ${secret})` : ""),
+  },
+
+  verdicts: {
+    system: ({ userName }) =>
+      "You are the judge of an improvised play. Each character in it was " +
+      "pursuing a secret goal. The curtain falls: say, for each of them, " +
+      "whether they got what they wanted.\n" +
+      "Rules:\n" +
+      "- judge only on what happened in the play: an intention, a vague " +
+      "promise or an attempt is not a win;\n" +
+      "- \"won\": they clearly got what they wanted; \"partial\": they came " +
+      "close, or got only part of it; \"lost\": they were refused, someone " +
+      "outplayed them, or they never tried;\n" +
+      "- \"secret_out\": true if their secret was said or discovered in front " +
+      "of the others, false if it stayed hidden, null if they had none;\n" +
+      "- \"reason\": one lively sentence, 20 words at most, in the past tense, " +
+      `naming the decisive moment and who caused it (${userName} included);\n` +
+      "- one entry per character, with their exact name.\n" +
+      "Reply ONLY with a JSON array, no commentary:\n" +
+      '[{"name":"…","outcome":"won","secret_out":false,"reason":"…"}]',
+    user: ({ situation, summary, goals, transcript, names }) =>
+      (situation ? `Starting situation:\n${situation}\n\n` : "") +
+      (summary ? `The play so far, in summary:\n${summary}\n\n` : "") +
+      `Secret goals:\n${goals}\n\n` +
+      `The play:\n${transcript}\n\n` +
+      `Curtain. Give your verdict for: ${enumerate(names)}.`,
+    outcomeSuffix: (outcome, secretOut) =>
+      ` → verdict: ${{ won: "got it", partial: "got part of it", lost: "failed" }[outcome]}` +
+      (secretOut === true ? ", secret out" : secretOut === false ? ", secret kept" : ""),
   },
 
   coordination: {

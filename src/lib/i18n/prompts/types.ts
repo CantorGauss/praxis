@@ -1,4 +1,4 @@
-import type { DayPeriod, Gender, MemoryCategory, Mood } from "../../types";
+import type { DayPeriod, Gender, GoalOutcome, MemoryCategory, Mood } from "../../types";
 import type { Locale } from "../locales";
 
 /**
@@ -20,6 +20,7 @@ export type PromptPack = {
   twist: TwistPrompts;
   review: ReviewPrompts;
   objectives: ObjectivePrompts;
+  verdicts: VerdictPrompts;
   translation: TranslationPrompts;
   coordination: {
     analysisSystem: string;
@@ -276,6 +277,25 @@ export type ObjectivePrompts = {
   assignedLine(name: string, goal: string): string;
   /** Une ligne « ce que chacun veut », pour l'imprévu et la critique. */
   goalLine(name: string, goal: string, secret: string | null): string;
+};
+
+/** L'arbitre qui dit, au rideau, qui a obtenu ce qu'il voulait. */
+export type VerdictPrompts = {
+  system(input: { userName: string }): string;
+  user(input: {
+    situation: string | null;
+    summary: string | null;
+    /** Une ligne `goalLine` par personnage à juger. */
+    goals: string;
+    transcript: string;
+    /** Personnages à juger, dans l'ordre. */
+    names: string[];
+  }): string;
+  /**
+   * Le verdict, ajouté au bout d'une `goalLine` pour le critique : il le suit
+   * au lieu de rendre le sien.
+   */
+  outcomeSuffix(outcome: GoalOutcome, secretOut: boolean | null): string;
 };
 
 /** Traduction d'une fiche de personnage vers la langue de jeu. */

@@ -439,6 +439,15 @@ export const frUi: UiStrings = {
     awardsTitle: "Les Molières de la soirée",
     noAwards: "Pas encore de lauréat : la soirée ne fait que commencer.",
     director: "Le metteur en scène",
+    goalsTitle: "Les masques tombent",
+    wanted: "Voulait",
+    hid: "Cachait",
+    secretOut: "💥 éventé",
+    secretKept: "🤐 gardé",
+    judging: "L'arbitre délibère…",
+    judgeFailed: "L'arbitre n'a pas su trancher.",
+    judgeRetry: "Rejuger",
+    outcomes: { won: "Obtenu", partial: "À moitié", lost: "Raté" },
     stats: (lines: number, narrations: number, twists: number, asides: number) =>
       [
         `${lines} réplique${lines > 1 ? "s" : ""}`,
@@ -470,6 +479,11 @@ export const frUi: UiStrings = {
         detail: (n: number) => (n === 0 ? "pas un mot de la soirée" : `${n} réplique${n > 1 ? "s" : ""} en tout et pour tout`),
       },
       twist: { icon: "✦", title: "Prix du coup de théâtre", detail: (_n: number) => "décerné à l'imprévu" },
+      strategist: {
+        icon: "🎯",
+        title: "Prix du stratège",
+        detail: (n: number) => (n > 1 ? `${n} objectifs secrets atteints` : "objectif secret atteint"),
+      },
     },
   },
 

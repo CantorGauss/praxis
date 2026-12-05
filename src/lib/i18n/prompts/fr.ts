@@ -584,7 +584,8 @@ export const frPrompts: PromptPack = {
       `Distribution :\n${roster}\n\n` +
       (objectives
         ? `Ce que chacun voulait en secret (le programme te l'a confié) :\n${objectives}\n` +
-          `Dis qui a obtenu ce qu'il voulait, qui s'est fait doubler, quel secret a éclaté.\n\n`
+          `Dis qui a obtenu ce qu'il voulait, qui s'est fait doubler, quel secret a éclaté ; ` +
+          `quand un verdict est indiqué, suis-le.\n\n`
         : "") +
       `La pièce :\n${transcript}\n\n` +
       "Rideau. Écris ta critique.",
@@ -661,6 +662,35 @@ export const frPrompts: PromptPack = {
     assignedLine: (name, goal) => `- ${name} veut : ${goal}`,
     goalLine: (name, goal, secret) =>
       `- ${name} veut : ${goal}` + (secret ? ` (cache : ${secret})` : ""),
+  },
+
+  verdicts: {
+    system: ({ userName }) =>
+      "Tu es l'arbitre d'une pièce improvisée. Chaque personnage y poursuivait " +
+      "un objectif secret. Le rideau tombe : dis, pour chacun, s'il a obtenu ce " +
+      "qu'il voulait.\n" +
+      "Règles :\n" +
+      "- juge sur ce qui s'est passé dans la pièce, rien d'autre : une intention, " +
+      "une promesse vague ou une tentative ne valent pas une victoire ;\n" +
+      "- « won » : il a clairement obtenu ce qu'il voulait ; « partial » : il s'en " +
+      "est approché, ou n'en a obtenu qu'une partie ; « lost » : on le lui a " +
+      "refusé, quelqu'un l'a doublé, ou il n'a rien tenté ;\n" +
+      "- « secret_out » : true si son secret a été dit ou découvert devant les " +
+      "autres, false s'il est resté caché, null s'il n'en avait pas ;\n" +
+      "- « reason » : une phrase vive, 20 mots au plus, au passé composé, qui " +
+      `nomme le moment décisif et qui l'a provoqué (${userName} compris) ;\n` +
+      "- une entrée par personnage, avec son nom exact.\n" +
+      "Réponds UNIQUEMENT par un tableau JSON, sans commentaire :\n" +
+      '[{"name":"…","outcome":"won","secret_out":false,"reason":"…"}]',
+    user: ({ situation, summary, goals, transcript, names }) =>
+      (situation ? `Situation de départ :\n${situation}\n\n` : "") +
+      (summary ? `Début de la pièce, en résumé :\n${summary}\n\n` : "") +
+      `Objectifs secrets :\n${goals}\n\n` +
+      `La pièce :\n${transcript}\n\n` +
+      `Rideau. Rends ton verdict pour : ${enumerate(names)}.`,
+    outcomeSuffix: (outcome, secretOut) =>
+      ` → verdict : ${{ won: "obtenu", partial: "à moitié obtenu", lost: "raté" }[outcome]}` +
+      (secretOut === true ? ", secret éventé" : secretOut === false ? ", secret gardé" : ""),
   },
 
   coordination: {

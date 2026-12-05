@@ -437,6 +437,15 @@ export const enUi = {
     awardsTitle: "Tonight's awards",
     noAwards: "No winners yet: the evening has only just begun.",
     director: "The director",
+    goalsTitle: "The masks come off",
+    wanted: "Wanted",
+    hid: "Hiding",
+    secretOut: "💥 out",
+    secretKept: "🤐 kept",
+    judging: "The judges are conferring…",
+    judgeFailed: "The judges couldn't reach a verdict.",
+    judgeRetry: "Judge again",
+    outcomes: { won: "Got it", partial: "Halfway", lost: "Foiled" },
     stats: (lines: number, narrations: number, twists: number, asides: number) =>
       [
         `${lines} line${lines > 1 ? "s" : ""}`,
@@ -468,6 +477,11 @@ export const enUi = {
         detail: (n: number) => (n === 0 ? "not a word all evening" : `${n} line${n > 1 ? "s" : ""}, all told`),
       },
       twist: { icon: "✦", title: "Coup de Théâtre Award", detail: (_n: number) => "goes to the twist" },
+      strategist: {
+        icon: "🎯",
+        title: "Mastermind Award",
+        detail: (n: number) => (n > 1 ? `${n} secret goals achieved` : "secret goal achieved"),
+      },
     },
   },
 

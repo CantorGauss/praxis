@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { computeAwards, parseReview, sceneStats, writeReview } from "../review";
+import {
+  computeAwards,
+  judgeObjectives,
+  parseReview,
+  parseVerdicts,
+  sceneStats,
+  strategistAward,
+  writeReview,
+  type JudgedGoal,
+} from "../review";
 import * as llm from "../llmClient";
 import { frPrompts } from "../../i18n/prompts";
 import type { Message, MessageInteraction } from "../../types";
@@ -191,5 +200,122 @@ describe("writeReview", () => {
   it("ne lève jamais : un échec revient à ne rien afficher", async () => {
     vi.spyOn(llm, "chatCompletion").mockRejectedValue(new Error("timeout"));
     expect(await writeReview(input)).toBeNull();
+  });
+});
+
+const GOALS: JudgedGoal[] = [
+  { personaId: ANNA.id, name: "Anna", goal: "obtenir de Marc qu'il signe le testament", secret: "elle a falsifié la première page" },
+  { personaId: MARC.id, name: "Marc", goal: "faire partir Anna avant minuit", secret: null },
+];
+
+describe("parseVerdicts", () => {
+  it("lit un verdict par personnage, dans l'ordre des objectifs", () => {
+    const raw =
+      'Voici : [{"name":"marc","outcome":"lost","secret_out":true,"reason":"Anna est restée."},' +
+      '{"name":"Anna","outcome":"won","secret_out":false,"reason":"Marc a signé sans lire."}]';
+    expect(parseVerdicts(raw, GOALS)).toEqual([
+      { personaId: ANNA.id, outcome: "won", reason: "Marc a signé sans lire.", secretOut: false },
+      // Marc n'avait pas de secret : rien ne peut éclater.
+      { personaId: MARC.id, outcome: "lost", reason: "Anna est restée.", secretOut: null },
+    ]);
+  });
+
+  it("accepte les mots d'un modèle qui répond en français", () => {
+    const raw = '[{"nom":"Anna","résultat":"Réussi","secret":"oui","raison":"Aveu public."}]';
+    expect(parseVerdicts(raw, GOALS)).toEqual([
+      { personaId: ANNA.id, outcome: "won", reason: "Aveu public.", secretOut: true },
+    ]);
+  });
+
+  it("écarte les inconnus, les doublons et les issues qu'il faudrait deviner", () => {
+    const raw = JSON.stringify([
+      { name: "Inès", outcome: "won" },
+      { name: "Anna", outcome: "plutôt bien" },
+      { name: "Marc", outcome: "partial" },
+      { name: "Marc", outcome: "won" },
+    ]);
+    expect(parseVerdicts(raw, GOALS)).toEqual([
+      { personaId: MARC.id, outcome: "partial", reason: null, secretOut: null },
+    ]);
+  });
+
+  it("ne lève pas sur une réponse illisible", () => {
+    expect(parseVerdicts("Je ne sais pas.", GOALS)).toEqual([]);
+    expect(parseVerdicts("[{name: Anna}]", GOALS)).toEqual([]);
+  });
+});
+
+describe("strategistAward", () => {
+  const verdict = (personaId: string, outcome: "won" | "partial" | "lost", reason: string | null = null) => ({
+    personaId,
+    outcome,
+    reason,
+    secretOut: null,
+  });
+
+  it("couronne le seul gagnant et cite le moment décisif", () => {
+    expect(strategistAward([verdict(ANNA.id, "won", "Marc a signé."), verdict(MARC.id, "lost")])).toEqual({
+      id: "strategist",
+      winnerIds: [ANNA.id],
+      count: 1,
+      quote: "Marc a signé.",
+    });
+  });
+
+  it("ne donne rien quand personne ne gagne, ni quand tout le monde gagne", () => {
+    expect(strategistAward([verdict(ANNA.id, "partial"), verdict(MARC.id, "lost")])).toBeNull();
+    expect(strategistAward([verdict(ANNA.id, "won"), verdict(MARC.id, "won")])).toBeNull();
+    expect(strategistAward([])).toBeNull();
+  });
+
+  it("partage le prix entre plusieurs gagnants, sans citation", () => {
+    const award = strategistAward([verdict(ANNA.id, "won"), verdict(MARC.id, "won"), verdict(INES.id, "lost")]);
+    expect(award?.winnerIds).toEqual([ANNA.id, MARC.id]);
+    expect(award?.quote).toBeNull();
+  });
+});
+
+describe("judgeObjectives", () => {
+  const input = {
+    connection: { id: "local", baseUrl: "http://localhost:8080/v1", allowRemoteHosts: false, timeoutMs: 1000 },
+    modelId: "model",
+    goals: GOALS,
+    sceneDescription: "La lecture du testament.",
+    summary: null,
+    messages: [
+      line(ANNA, "Signez ici, Marc. (aparté : j'ai changé la première page)"),
+      line(MARC, "Je signe. Et maintenant, partez."),
+    ],
+    label: (m: Message) => m.personaName ?? "Jeff",
+    userName: "Jeff",
+    pack: frPrompts,
+  };
+
+  it("juge sur ce qui s'est dit en scène, sans les apartés", async () => {
+    const chat = vi
+      .spyOn(llm, "chatCompletion")
+      .mockResolvedValue('[{"name":"Anna","outcome":"won","secret_out":false,"reason":"Marc a signé."}]');
+    const verdicts = await judgeObjectives(input);
+    expect(verdicts).toEqual([
+      { personaId: ANNA.id, outcome: "won", reason: "Marc a signé.", secretOut: false },
+    ]);
+    const sent = JSON.stringify(chat.mock.calls[0][1]);
+    expect(sent).toContain("Signez ici, Marc.");
+    expect(sent).not.toContain("j'ai changé");
+    expect(sent).toContain("falsifié la première page");
+    expect(sent).toContain("La lecture du testament.");
+  });
+
+  it("rend null quand le modèle échoue ou ne juge personne", async () => {
+    vi.spyOn(llm, "chatCompletion").mockRejectedValueOnce(new Error("timeout"));
+    expect(await judgeObjectives(input)).toBeNull();
+    vi.spyOn(llm, "chatCompletion").mockResolvedValueOnce("Belle soirée !");
+    expect(await judgeObjectives(input)).toBeNull();
+  });
+
+  it("n'appelle pas le modèle sans objectif à juger", async () => {
+    const chat = vi.spyOn(llm, "chatCompletion");
+    expect(await judgeObjectives({ ...input, goals: [] })).toEqual([]);
+    expect(chat).not.toHaveBeenCalled();
   });
 });
