@@ -1,16 +1,18 @@
-import type { ConnectionTarget, Message, Mood } from "../types";
+import type { ConnectionTarget, GoalOutcome, GoalVerdict, Message, Mood } from "../types";
 import { DEFAULT_PROMPT_PACK, type PromptPack } from "../i18n/prompts";
 import { chatCompletion, noThinkingRequestParameters } from "./llmClient";
 import { countAsides, publicText, splitActions } from "./messageFormat";
 import type { MessageLabeller, Participant } from "./scene";
 
 /**
- * Baisser le rideau : la critique du lendemain et les Molières de la soirée.
+ * Baisser le rideau : la critique du lendemain, les Molières de la soirée, et
+ * les objectifs secrets enfin dévoilés.
  *
  * Les Molières sont calculés ici, sans modèle, à partir de ce que la scène a
- * déjà enregistré — humeurs figées, intentions, accords, apartés. La critique,
- * elle, est écrite par le modèle ; comme partout ailleurs, sa réponse n'est
- * jamais crue sur parole et un échec ne casse rien.
+ * déjà enregistré — humeurs figées, intentions, accords, apartés. La critique
+ * et le verdict sur les objectifs, eux, sont écrits par le modèle ; comme
+ * partout ailleurs, sa réponse n'est jamais crue sur parole et un échec ne
+ * casse rien.
  */
 
 /** En dessous, la scène n'a pas encore assez joué pour être critiquée. */
@@ -34,7 +36,8 @@ export type AwardId =
   | "curious"
   | "whisperer"
   | "wallflower"
-  | "twist";
+  | "twist"
+  | "strategist";
 
 export type SceneAward = {
   id: AwardId;
@@ -270,6 +273,32 @@ export function parseReview(raw: string): SceneReview | null {
     : null;
 }
 
+/**
+ * Les dernières répliques, telles que les lit le critique ou l'arbitre.
+ * `text` choisit ce qu'on garde d'une réplique : tout, apartés compris, pour
+ * le critique qui est dans la salle ; ce qui s'est dit en scène pour l'arbitre.
+ */
+function curtainTranscript(
+  messages: Message[],
+  label: MessageLabeller,
+  pack: PromptPack,
+  text: (m: Message) => string,
+): string {
+  return messages
+    .filter((m) => m.status !== "error")
+    .map((m) => ({ m, content: text(m).trim() }))
+    .filter(({ content }) => content)
+    .slice(-REVIEW_CONTEXT_MESSAGES)
+    .map(({ m, content }) => {
+      const clipped =
+        content.length > REVIEW_LINE_CHARS ? `${content.slice(0, REVIEW_LINE_CHARS)}…` : content;
+      return m.kind === "narration"
+        ? pack.director.narrationLine(clipped)
+        : pack.director.transcriptLine(label(m), clipped);
+    })
+    .join("\n");
+}
+
 export type ReviewInput = {
   connection: ConnectionTarget;
   modelId: string;
@@ -295,19 +324,7 @@ export async function writeReview(input: ReviewInput): Promise<SceneReview | nul
   const roster = input.cast
     .map((p) => (p.description ? `- ${p.name} : ${p.description}` : `- ${p.name}`))
     .join("\n");
-  const transcript = input.messages
-    .filter((m) => m.content.trim() && m.status !== "error")
-    .slice(-REVIEW_CONTEXT_MESSAGES)
-    .map((m) => {
-      const content =
-        m.content.length > REVIEW_LINE_CHARS
-          ? `${m.content.slice(0, REVIEW_LINE_CHARS)}…`
-          : m.content;
-      return m.kind === "narration"
-        ? pack.director.narrationLine(content)
-        : pack.director.transcriptLine(input.label(m), content);
-    })
-    .join("\n");
+  const transcript = curtainTranscript(input.messages, input.label, pack, (m) => m.content);
 
   try {
     const raw = await chatCompletion(
@@ -333,6 +350,164 @@ export async function writeReview(input: ReviewInput): Promise<SceneReview | nul
       },
     );
     return parseReview(raw);
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Les objectifs dévoilés
+// ---------------------------------------------------------------------------
+
+/** Un objectif à juger : ce que le personnage voulait, et ce qu'il cachait. */
+export type JudgedGoal = { personaId: string; name: string; goal: string; secret: string | null };
+
+/** La raison d'un verdict reste une phrase. */
+const VERDICT_REASON_CHARS = 180;
+
+const VERDICT_NAME_KEYS = ["name", "nom", "character", "personnage"];
+const VERDICT_OUTCOME_KEYS = ["outcome", "result", "verdict", "résultat", "resultat"];
+const VERDICT_SECRET_KEYS = ["secret_out", "secretout", "secret_revealed", "secretrevealed", "secret"];
+const VERDICT_REASON_KEYS = ["reason", "why", "raison", "explanation", "explication"];
+
+/** Ce qu'un modèle écrit pour chaque issue, en anglais comme en français. */
+const OUTCOME_WORDS: Record<GoalOutcome, string[]> = {
+  won: ["won", "win", "success", "succeeded", "achieved", "réussi", "obtenu", "atteint", "gagné"],
+  partial: ["partial", "partly", "half", "mixed", "partiel", "à moitié", "à moitié obtenu"],
+  lost: ["lost", "lose", "failed", "fail", "failure", "raté", "échoué", "échec", "perdu"],
+};
+
+function valueOf(entry: Record<string, unknown>, keys: string[]): unknown {
+  for (const key of Object.keys(entry)) {
+    if (keys.includes(key.toLowerCase())) return entry[key];
+  }
+  return undefined;
+}
+
+function outcomeOf(value: unknown): GoalOutcome | null {
+  if (typeof value !== "string") return null;
+  const word = value.trim().toLowerCase();
+  for (const outcome of Object.keys(OUTCOME_WORDS) as GoalOutcome[]) {
+    if (OUTCOME_WORDS[outcome].includes(word)) return outcome;
+  }
+  return null;
+}
+
+function secretOutOf(value: unknown): boolean | null {
+  if (typeof value === "boolean") return value;
+  if (typeof value !== "string") return null;
+  const word = value.trim().toLowerCase();
+  if (["true", "yes", "oui", "vrai"].includes(word)) return true;
+  if (["false", "no", "non", "faux"].includes(word)) return false;
+  return null;
+}
+
+/**
+ * Verdicts lisibles d'une réponse libre, dans l'ordre des objectifs. Seuls les
+ * personnages jugés sont retenus, une fois chacun, et seulement avec une issue
+ * reconnue : un verdict deviné serait pire que pas de verdict. Un personnage
+ * sans secret n'a pas de secret éventé, quoi qu'en dise le modèle.
+ *
+ * Exporté pour les tests.
+ */
+export function parseVerdicts(raw: string, goals: readonly JudgedGoal[]): GoalVerdict[] {
+  const start = raw.indexOf("[");
+  const end = raw.lastIndexOf("]");
+  if (start === -1 || end <= start) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw.slice(start, end + 1));
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  const found = new Map<string, GoalVerdict>();
+  for (const entry of parsed) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const record = entry as Record<string, unknown>;
+    const name = valueOf(record, VERDICT_NAME_KEYS);
+    if (typeof name !== "string") continue;
+    const goal = goals.find((g) => g.name.trim().toLowerCase() === name.trim().toLowerCase());
+    const outcome = outcomeOf(valueOf(record, VERDICT_OUTCOME_KEYS));
+    if (!goal || !outcome || found.has(goal.personaId)) continue;
+    found.set(goal.personaId, {
+      personaId: goal.personaId,
+      outcome,
+      reason: field(valueOf(record, VERDICT_REASON_KEYS), VERDICT_REASON_CHARS),
+      secretOut: goal.secret ? secretOutOf(valueOf(record, VERDICT_SECRET_KEYS)) : null,
+    });
+  }
+  return goals.flatMap((g) => found.get(g.personaId) ?? []);
+}
+
+/**
+ * Le Molière du stratège : ceux qui ont obtenu exactement ce qu'ils voulaient.
+ * Quand tout le monde gagne, personne ne gagne : pas de prix.
+ */
+export function strategistAward(verdicts: readonly GoalVerdict[]): SceneAward | null {
+  const won = verdicts.filter((v) => v.outcome === "won");
+  if (won.length === 0 || (verdicts.length > 1 && won.length === verdicts.length)) return null;
+  return {
+    id: "strategist",
+    winnerIds: won.map((v) => v.personaId),
+    count: won.length,
+    quote: won.length === 1 ? won[0].reason : null,
+  };
+}
+
+export type VerdictInput = {
+  connection: ConnectionTarget;
+  modelId: string;
+  goals: JudgedGoal[];
+  sceneDescription: string | null;
+  summary: string | null;
+  messages: Message[];
+  label: MessageLabeller;
+  userName: string;
+  extraParameters?: Record<string, unknown>;
+  pack?: PromptPack;
+};
+
+/**
+ * Qui a obtenu ce qu'il voulait. L'arbitre ne juge que ce qui s'est dit en
+ * scène : un aparté au public ne trahit aucun secret. Null quand le modèle n'a
+ * rien rendu d'utilisable.
+ */
+export async function judgeObjectives(input: VerdictInput): Promise<GoalVerdict[] | null> {
+  if (input.goals.length === 0) return [];
+  const pack = input.pack ?? DEFAULT_PROMPT_PACK;
+  const goals = input.goals
+    .map((g) => pack.objectives.goalLine(g.name, g.goal, g.secret))
+    .join("\n");
+  const transcript = curtainTranscript(input.messages, input.label, pack, (m) =>
+    publicText(m.content),
+  );
+
+  try {
+    const raw = await chatCompletion(
+      { ...input.connection, timeoutMs: Math.max(input.connection.timeoutMs, 60_000) },
+      {
+        ...noThinkingRequestParameters(input.connection, input.extraParameters ?? {}),
+        model: input.modelId,
+        temperature: 0.2,
+        max_tokens: 90 * input.goals.length + 60,
+        messages: [
+          { role: "system", content: pack.verdicts.system({ userName: input.userName }) },
+          {
+            role: "user",
+            content: pack.verdicts.user({
+              situation: input.sceneDescription?.trim() || null,
+              summary: input.summary?.trim() || null,
+              goals,
+              transcript,
+              names: input.goals.map((g) => g.name),
+            }),
+          },
+        ],
+      },
+    );
+    const verdicts = parseVerdicts(raw, input.goals);
+    return verdicts.length ? verdicts : null;
   } catch {
     return null;
   }

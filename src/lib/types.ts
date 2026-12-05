@@ -179,6 +179,19 @@ export type SceneObjective = {
   updatedAt: string;
 };
 
+/** Ce qu'un objectif est devenu au rideau : obtenu, à moitié, ou raté. */
+export type GoalOutcome = "won" | "partial" | "lost";
+
+/** Le verdict rendu au rideau sur l'objectif d'un personnage. */
+export type GoalVerdict = {
+  personaId: string;
+  outcome: GoalOutcome;
+  /** Le moment qui a tranché, en une phrase ; null si l'arbitre n'a rien dit. */
+  reason: string | null;
+  /** Le secret a-t-il éclaté devant les autres ? null : pas de secret, ou pas tranché. */
+  secretOut: boolean | null;
+};
+
 /** Participation d'une persona à une conversation de groupe. */
 export type ConversationParticipant = {
   conversationId: string;

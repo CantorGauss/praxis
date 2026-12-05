@@ -6,6 +6,7 @@ import type {
   Conversation,
   EmotionalReaction,
   EmotionalState,
+  GoalVerdict,
   Message,
   MemoryCategory,
   MessageReaction,
@@ -95,9 +96,11 @@ import {
 } from "../services/objectives";
 import type { TwistTheme } from "../i18n/prompts";
 import {
+  judgeObjectives,
   MIN_LINES_FOR_REVIEW,
   sceneStats,
   writeReview,
+  type JudgedGoal,
   type SceneReview,
 } from "../services/review";
 import { assessEmotionalReaction, knownContextFor } from "../services/emotionAnalysis";
@@ -129,6 +132,11 @@ export type TurnPhase =
   | "directing"
   | "compressing"
   | "wrapping";
+
+/** Ce sur quoi porte un verdict : s'il change, le verdict est caduc. */
+function goalsKey(goals: readonly JudgedGoal[]): string {
+  return JSON.stringify(goals.map((g) => [g.personaId, g.goal, g.secret]));
+}
 
 class AppState {
   loaded = $state(false);
@@ -285,6 +293,24 @@ class AppState {
       { status: "loading" | "ready" | "failed"; review: SceneReview | null; lineCount: number }
     >
   >({});
+  /**
+   * Verdict sur les objectifs secrets, par conversation, le temps de la session.
+   * `lineCount` et `goalsKey` : la scène et les objectifs au moment du jugement
+   * — si l'un ou l'autre a changé, le verdict est à rendre de nouveau.
+   */
+  verdicts = $state<
+    Record<
+      string,
+      {
+        status: "loading" | "ready" | "failed";
+        verdicts: GoalVerdict[];
+        lineCount: number;
+        goalsKey: string;
+      }
+    >
+  >({});
+  /** Jugement en cours par conversation : le critique l'attend pour ne pas le contredire. */
+  private verdictJobs = new Map<string, Promise<void>>();
 
   temperatureOverride = $state<number | null>(null);
   errorBanner = $state<string | null>(null);
@@ -1295,6 +1321,8 @@ class AppState {
     this.curtainCallOpen = true;
     const existing = this.reviews[conv.id];
     const lines = sceneStats(this.messages).lines;
+    // L'arbitre d'abord : la critique, commandée juste après, attend son verdict.
+    if (!this.verdictsSettled(conv)) void this.requestVerdicts();
     if (!existing || (existing.status !== "loading" && existing.lineCount !== lines)) {
       void this.requestReview();
     }
@@ -1318,7 +1346,11 @@ class AppState {
   async requestReview(): Promise<void> {
     const conv = this.currentConversation;
     if (!conv) return;
-    const lineCount = sceneStats(this.messages).lines;
+    // La scène telle qu'au baisser du rideau : on peut changer de conversation
+    // pendant que l'arbitre délibère.
+    const messages = this.messages;
+    const sceneCast = this.sceneCast;
+    const lineCount = sceneStats(messages).lines;
     if (lineCount < MIN_LINES_FOR_REVIEW) return;
     const previous = this.reviews[conv.id]?.review ?? null;
     const settle = (status: "ready" | "failed", review: SceneReview | null) => {
@@ -1334,7 +1366,12 @@ class AppState {
       ...this.reviews,
       [conv.id]: { status: "loading", review: previous, lineCount },
     };
-    const castIds = this.sceneCast.map((p) => p.id);
+    const castIds = sceneCast.map((p) => p.id);
+    const summary = this.memoryDigestFor(conv);
+    const label = this.labelFor;
+    const userName = this.userName;
+    const pack = this.pack;
+    await this.verdictJobs.get(conv.id);
     const profile = await profileRepo.get(modelId);
     const review = await writeReview({
       connection: target,
@@ -1342,20 +1379,105 @@ class AppState {
       cast: castIds.map((id) => {
         const persona = this.personaById(id);
         return {
-          name: persona?.name ?? this.sceneCast.find((p) => p.id === id)?.name ?? "?",
+          name: persona?.name ?? sceneCast.find((p) => p.id === id)?.name ?? "?",
           description: persona?.description ?? null,
         };
       }),
       sceneDescription: conv.sceneDescription,
-      summary: this.memoryDigestFor(conv),
-      messages: this.messages,
+      summary,
+      messages,
+      label,
+      userName,
+      extraParameters: profile.customParameters,
+      pack,
+      objectives: this.objectivesDigest(conv, castIds, this.settledVerdicts(conv, castIds)),
+    });
+    settle(review ? "ready" : "failed", review ?? previous);
+  }
+
+  /** Les objectifs que le rideau dévoile : ceux de toute la distribution, sortis compris. */
+  get curtainGoals(): JudgedGoal[] {
+    const conv = this.currentConversation;
+    return conv ? this.judgedGoals(conv, this.sceneCast.map((p) => p.id)) : [];
+  }
+
+  private judgedGoals(conv: Conversation, personaIds: string[]): JudgedGoal[] {
+    if (!this.settings.sceneObjectives) return [];
+    return personaIds.flatMap((id) => {
+      const objective = activeObjective(conv.objectives, id);
+      const name = this.personaById(id)?.name;
+      return objective && name
+        ? [{ personaId: id, name, goal: objective.goal, secret: objective.secret }]
+        : [];
+    });
+  }
+
+  /** Les verdicts rendus sur ces objectifs-là, ou null s'ils ont changé depuis. */
+  private settledVerdicts(conv: Conversation, personaIds: string[]): GoalVerdict[] | null {
+    const entry = this.verdicts[conv.id];
+    const goals = this.judgedGoals(conv, personaIds);
+    if (!entry || entry.goalsKey !== goalsKey(goals)) return null;
+    return entry.verdicts.length ? entry.verdicts : null;
+  }
+
+  /** Rien à juger, un jugement en cours, ou un verdict rendu sur la scène telle qu'elle est. */
+  private verdictsSettled(conv: Conversation): boolean {
+    const goals = this.judgedGoals(conv, this.sceneCast.map((p) => p.id));
+    if (goals.length === 0) return true;
+    const entry = this.verdicts[conv.id];
+    if (!entry) return false;
+    if (entry.status === "loading") return true;
+    return entry.lineCount === sceneStats(this.messages).lines && entry.goalsKey === goalsKey(goals);
+  }
+
+  /**
+   * Fait juger les objectifs secrets. Un jugement déjà en cours pour cette
+   * conversation est rendu tel quel plutôt que relancé.
+   */
+  requestVerdicts(): Promise<void> {
+    const conv = this.currentConversation;
+    if (!conv) return Promise.resolve();
+    const running = this.verdictJobs.get(conv.id);
+    if (running) return running;
+    const job = this.judgeScene(conv).finally(() => this.verdictJobs.delete(conv.id));
+    this.verdictJobs.set(conv.id, job);
+    return job;
+  }
+
+  private async judgeScene(conv: Conversation): Promise<void> {
+    const messages = this.messages;
+    const lineCount = sceneStats(messages).lines;
+    const goals = this.judgedGoals(conv, this.sceneCast.map((p) => p.id));
+    if (lineCount < MIN_LINES_FOR_REVIEW || goals.length === 0) return;
+    const key = goalsKey(goals);
+    const previous = this.verdicts[conv.id];
+    // Un ancien verdict reste affiché pendant qu'on rejuge, s'il porte sur les mêmes objectifs.
+    const kept = previous?.goalsKey === key ? previous.verdicts : [];
+    const settle = (status: "loading" | "ready" | "failed", verdicts: GoalVerdict[]) => {
+      this.verdicts = { ...this.verdicts, [conv.id]: { status, verdicts, lineCount, goalsKey: key } };
+    };
+    const target = this.target;
+    const modelId = this.activeModelId;
+    if (!target || !modelId) {
+      settle("failed", kept);
+      return;
+    }
+    settle("loading", kept);
+    const summary = this.memoryDigestFor(conv);
+    const profile = await profileRepo.get(modelId);
+    const verdicts = await judgeObjectives({
+      connection: target,
+      modelId,
+      goals,
+      sceneDescription: conv.sceneDescription,
+      summary,
+      messages,
       label: this.labelFor,
       userName: this.userName,
       extraParameters: profile.customParameters,
       pack: this.pack,
-      objectives: this.objectivesDigest(conv, castIds),
     });
-    settle(review ? "ready" : "failed", review ?? previous);
+    settle(verdicts ? "ready" : "failed", verdicts ?? kept);
   }
 
   // -------------------------------------------------------------------------
@@ -2427,15 +2549,19 @@ class AppState {
     );
   }
 
-  /** « Anna veut : … (cache : …) », une ligne par personnage, ou null. */
-  private objectivesDigest(conv: Conversation, personaIds: string[]): string | null {
-    if (!this.settings.sceneObjectives) return null;
-    const lines = personaIds.flatMap((id) => {
-      const objective = activeObjective(conv.objectives, id);
-      const name = this.personaById(id)?.name;
-      return objective && name
-        ? [this.pack.objectives.goalLine(name, objective.goal, objective.secret)]
-        : [];
+  /**
+   * « Anna veut : … (cache : …) », une ligne par personnage, ou null. Avec des
+   * verdicts, chaque ligne dit aussi ce que l'objectif est devenu.
+   */
+  private objectivesDigest(
+    conv: Conversation,
+    personaIds: string[],
+    verdicts: readonly GoalVerdict[] | null = null,
+  ): string | null {
+    const lines = this.judgedGoals(conv, personaIds).map((goal) => {
+      const line = this.pack.objectives.goalLine(goal.name, goal.goal, goal.secret);
+      const verdict = verdicts?.find((v) => v.personaId === goal.personaId);
+      return verdict ? line + this.pack.verdicts.outcomeSuffix(verdict.outcome, verdict.secretOut) : line;
     });
     return lines.length ? lines.join("\n") : null;
   }
