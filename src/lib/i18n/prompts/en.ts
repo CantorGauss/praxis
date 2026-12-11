@@ -115,8 +115,8 @@ export const enPrompts: PromptPack = {
           `Each name is a different person: never confuse ` +
           `${enumerate([userName, ...otherNames])}.`,
         `When you say "you", you address one single person at a time. ` +
-          `Name them whenever it is not obvious ("${userName}, …", ` +
-          `"${otherNames[0] ?? userName}, …").`,
+          `Most of the time it is clear who you're talking to: only name them ` +
+          `when it isn't, and don't open your lines with a name.`,
         `Always use the pronouns given above for each person: that list is ` +
           `authoritative, not whatever a name suggests to you.`,
         `Never prefix your own replies with your name.`,
@@ -137,14 +137,14 @@ export const enPrompts: PromptPack = {
 
     autonomousTurn: (userName) =>
       `${userName} has added nothing since: the scene carries on between the ` +
-      `characters. React to what was just said, addressing one of them by ` +
-      `name, and move the exchange forward: push back, take the idea further, ` +
+      `characters. React to what was just said, addressing one of them, ` +
+      `and move the exchange forward: push back, take the idea further, ` +
       `reveal something, make a decision, or change the subject outright if ` +
       `this one is exhausted. Do not repeat what has already been said.`,
 
     userSilentTurn: (userName) =>
       `${userName} chooses to listen without joining in. Continue the scene ` +
-      `with the other characters, addressing one of them by name. React to ` +
+      `with the other characters, addressing one of them. React to ` +
       `their latest line, or to the opening situation if nobody has spoken yet. ` +
       `Move the exchange forward: a disagreement, a revelation, an awkward ` +
       `question, a decision or a new topic is worth more than agreement or a ` +
@@ -218,13 +218,30 @@ export const enPrompts: PromptPack = {
     voice: () =>
       `[VOICE]\n` +
       `Talk the way your character actually talks, out loud, today — or the way ` +
-      `people talk in their era or world, without pastiche. Your character's own ` +
-      `description outranks the general style rules: if they swear, ramble, use ` +
-      `slang or barely speak, do exactly that.\n` +
+      `people talk in their era or world, without pastiche. What your description ` +
+      `says about how they talk counts: if they swear, ramble, use slang or barely ` +
+      `speak, do exactly that. But a description written like a novel describes ` +
+      `the character, it doesn't set your style: someone eloquent has lines that ` +
+      `land, not written sentences.\n` +
+      `Your voice is yours alone: don't take on the other characters' words, ` +
+      `tics or way of building a line.\n` +
       `Always speak English, even if your description is written in another ` +
       `language.\n` +
-      `Speech, not prose: everyday words, short sentences, thoughts left hanging. ` +
-      `No literary narration, flowery metaphors, or solemn, old-fashioned phrasing.`,
+      `Speech, not prose: everyday words, short sentences, thoughts left hanging, ` +
+      `picked up again or corrected. No literary narration, metaphors, or solemn, ` +
+      `old-fashioned phrasing.\n` +
+      `A conversation, not a closing argument: people react to one thing, not ` +
+      `to everything that was just said. They don't sum up the situation, don't ` +
+      `quote the other person's words back at them, don't wrap up with a moral ` +
+      `or a line like "it's not X, it's Y". In the heat of the moment people ` +
+      `speak worse, not better: less logic, more clumsiness.`,
+
+    speechExamples: (personaName, examples) =>
+      `[YOUR VOICE, BY EXAMPLE]\n` +
+      `This is how you, ${personaName}, talk: your vocabulary, your rhythm, ` +
+      `your humour, what you would never say. Talk like that. Only your own ` +
+      `lines matter; these are not moments of this scene: reuse neither their ` +
+      `facts nor their sentences.\n\n${examples}`,
 
     emotionalPlay: () =>
       `[EMOTIONAL PLAY]\n` +
@@ -239,12 +256,13 @@ export const enPrompts: PromptPack = {
 
     momentum: () =>
       `[MOMENTUM]\n` +
-      `Every line moves the scene forward: a piece of information, a memory, a ` +
-      `strong opinion, an awkward question, a decision. Stand up for your wants ` +
-      `and convictions. You do not have to agree: honest disagreement or teasing ` +
-      `beat polite approval. Don't rephrase what was just said or borrow other ` +
-      `people's wording; avoid stock phrases and wrap-ups that close the ` +
-      `exchange down. Momentum comes from your character, not from a contrived twist.`,
+      `Stand up for your wants and convictions. You do not have to agree: ` +
+      `honest disagreement or teasing beat polite approval. Bring something new ` +
+      `when you have it — a piece of information, a memory, an opinion, a ` +
+      `decision — but not every line has to score a point: people dodge, joke, ` +
+      `answer sideways, say three words. Don't rephrase what was just said, ` +
+      `avoid stock phrases, and don't end every line on a question or a demand. ` +
+      `Momentum comes from your character, not from a contrived twist.`,
 
     startingSituation: (situation) =>
       `[STARTING SITUATION]\n${situation}\n` +
@@ -282,17 +300,30 @@ export const enPrompts: PromptPack = {
       `assuming an incompatible past. Keep every starting fact the scene has not ` +
       `explicitly contradicted. Do not recite this reminder.`,
 
-    voiceReminder: (recentGestures) =>
+    voiceReminder: (recentGestures, repeatedPhrases, hasExamples) =>
       `[HOW YOU TALK]\n` +
-      `Start with what you say, not with a gesture. Talk as you would out loud, ` +
-      `in your own voice: plain words, short sentences.\n` +
+      `Answer one thing only, whatever matters most to you right now, the way it ` +
+      `comes out; keep the rest for later. ` +
+      (hasExamples
+        ? `Talk the way you do in your example lines, out loud.\n`
+        : `Talk as you would out loud, in your own voice: plain words, short ` +
+          `sentences.\n`) +
+      `Start with what you say, not with a gesture or a name, and not by ` +
+      `repeating the other person's words. No speeches: no recap of what ` +
+      `happened, no moral, no parting line that slams like a film exit. In shock, ` +
+      `anger or hurt, people speak worse and less: broken sentences, curt words, ` +
+      `clumsiness.\n` +
       `A brief gesture between asterisks only if it changes something — most ` +
       `lines have none, never more than one. Concrete and without a subject, ` +
       `like a stage direction: "*puts the glass down*", not "*I put…*" or ` +
-      `"*she puts…*", and never what your body feels.` +
+      `"*she puts…*", and never your voice, your eyes or what your body feels.` +
       (recentGestures.length
         ? `\nGestures just made in the scene — do not repeat any of them, or ` +
           `anything close:\n${recentGestures.map((g) => `- ${g}`).join("\n")}`
+        : "") +
+      (repeatedPhrases.length
+        ? `\nYou've already said this in several of your recent lines — don't ` +
+          `say it again:\n${repeatedPhrases.map((p) => `- "${p}"`).join("\n")}`
         : ""),
 
     languageReminder: () =>
@@ -392,10 +423,10 @@ export const enPrompts: PromptPack = {
       return (
         `[IMMEDIATE REACTION]\n` +
         `Dominant emotion: ${moodLabel} (intensity ${intensityPercent}%)\n` +
-        (impulse ? `First impulse: ${impulse}\n` : "") +
-        `It comes before your first word: make it felt from the start through ` +
-        `word choice, rhythm, a hesitation or a decision, rather than a gesture. ` +
-        `${actingDirection}`
+        (impulse ? `What you want, right now: ${impulse}\n` : "") +
+        `Make it felt through what you say and how you say it, rhythm, a ` +
+        `hesitation or a decision — not through a gesture, by describing your ` +
+        `voice, or by repeating what was just said to you. ${actingDirection}`
       );
     },
 
@@ -586,9 +617,12 @@ export const enPrompts: PromptPack = {
       "stays in the third person, one written as « tu » or « vous » becomes « you »;\n" +
       enTranslationPronouns(personaName, gender) +
       "- traits stay single words or short phrases, one per entry;\n" +
+      "- the examples are spoken lines: translate them the way people would " +
+      "actually say it in English, in the same register, keeping the speaker's " +
+      "name at the start of each line;\n" +
       "- a field already in English is copied unchanged.\n" +
       "Reply ONLY with a JSON object of the same shape, no commentary:\n" +
-      '{"description":"…","character":"…","traits":["…"]}',
+      '{"description":"…","character":"…","traits":["…"],"examples":"…"}',
     user: (sheet) => `Description to translate:\n${sheet}`,
     loreSystem: ({ personaName, gender }) =>
       "You translate into English lorebook entries of a character from an " +
@@ -796,7 +830,7 @@ export const enPrompts: PromptPack = {
       `Answer ONLY with a JSON object in this format: ` +
       `{"mood": <${moodList}>, ` +
       `"intensity": number between 0 and 1, ` +
-      `"impulse": "brief physical or mental impulse, no dialogue", ` +
+      `"impulse": "what the character wants to do or get right now, in a few words: an intention, neither a gesture nor a sensation", ` +
       `"valenceDelta": number between -0.55 and 0.55, ` +
       `"energyDelta": number between -0.45 and 0.45, ` +
       `"warmthDelta": number between -0.20 and 0.20, ` +
@@ -863,10 +897,15 @@ export const enPrompts: PromptPack = {
 
   inference: {
     shortResponse:
-      "Answer briefly but substantially: aim for 3 to 6 complete, natural " +
-      "sentences, mostly spoken. Develop the reaction or the idea enough for " +
-      "the line to sound human. \"Brief\" means neither a one-word answer nor a " +
-      "telegraphic formula; a single sentence is right only when the situation " +
-      "genuinely calls for it.",
+      "A short line, the way people talk: one or two sentences, sometimes just a " +
+      "few words. Short but alive, never a speech.",
+    normalResponse:
+      "A line of conversation: usually one to three spoken sentences. Longer only " +
+      "when someone asked you to tell or explain something. Under strong emotion, " +
+      "people say less, not more.",
+    longResponse:
+      "You have room when someone asks you to tell, explain or describe something. " +
+      "To react, even to something serious, a line of conversation is enough: a " +
+      "few spoken sentences, not a speech.",
   },
 };

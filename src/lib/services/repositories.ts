@@ -28,6 +28,7 @@ import { decodeMemory } from "./memory";
 import { decodeObjectives, encodeObjectives } from "./objectives";
 import type { CardPersonaDraft } from "./characterCard";
 import { normalizeLorebook, type Lorebook } from "./lorebook";
+import { normalizeSpeechExamples } from "./speechExamples";
 
 // ---------------------------------------------------------------------------
 // Réglages (table clé/valeur)
@@ -303,6 +304,7 @@ type PersonaRow = {
   avatar_set_id: string | null;
   avatar_style: string | null;
   lorebook: string | null;
+  speech_examples: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -354,6 +356,7 @@ function personaFromRow(r: PersonaRow): Persona {
     avatarSetId: r.avatar_set_id,
     avatarStyle: parseAvatarStyle(r.avatar_style, r.id),
     lorebook: parseLorebook(r.lorebook ?? null),
+    speechExamples: normalizeSpeechExamples(r.speech_examples ?? null),
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -387,8 +390,9 @@ export const personaRepo = {
       `INSERT INTO personas
         (id, name, description, system_prompt, stable_traits, default_model_id,
          temperature, top_p, max_output_tokens, thinking_mode, gender,
-         avatar_set_id, avatar_style, lorebook, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+         avatar_set_id, avatar_style, lorebook, speech_examples, created_at,
+         updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
       [
         id,
         input.name,
@@ -406,6 +410,7 @@ export const personaRepo = {
         input.avatarSetId,
         input.avatarStyle ? JSON.stringify(input.avatarStyle) : null,
         encodeLorebook(input.lorebook),
+        normalizeSpeechExamples(input.speechExamples),
         now,
         now,
       ],
@@ -423,7 +428,8 @@ export const personaRepo = {
         name = $2, description = $3, system_prompt = $4, stable_traits = $5,
         default_model_id = $6, temperature = $7, top_p = $8,
         max_output_tokens = $9, thinking_mode = $10, gender = $11,
-        avatar_set_id = $12, avatar_style = $13, lorebook = $14, updated_at = $15
+        avatar_set_id = $12, avatar_style = $13, lorebook = $14,
+        speech_examples = $15, updated_at = $16
        WHERE id = $1`,
       [
         persona.id,
@@ -440,6 +446,7 @@ export const personaRepo = {
         persona.avatarSetId,
         persona.avatarStyle ? JSON.stringify(persona.avatarStyle) : null,
         encodeLorebook(persona.lorebook),
+        normalizeSpeechExamples(persona.speechExamples),
         nowIso(),
       ],
     );
@@ -1135,6 +1142,7 @@ export type PersonaExport = {
   gender: Persona["gender"];
   appearance: AvatarAppearance | null;
   lorebook?: Lorebook | null;
+  speechExamples?: string | null;
 };
 
 const PERSONAS_FILE_KIND = "praxis.personas";
@@ -1152,6 +1160,7 @@ export async function exportPersonas(): Promise<string> {
     gender: p.gender,
     appearance: p.avatarStyle,
     lorebook: p.lorebook,
+    speechExamples: p.speechExamples,
   }));
   return JSON.stringify(
     { kind: PERSONAS_FILE_KIND, version: 1, exportedAt: nowIso(), personas: payload },
@@ -1205,6 +1214,9 @@ export async function importPersonas(json: string): Promise<number> {
       avatarSetId: null,
       avatarStyle: normalizeAppearance(entry.appearance, id),
       lorebook: normalizeLorebook(entry.lorebook),
+      speechExamples: normalizeSpeechExamples(
+        typeof entry.speechExamples === "string" ? entry.speechExamples : null,
+      ),
     });
     created += 1;
   }
@@ -1238,6 +1250,7 @@ export async function createPersonaFromCard(
     avatarSetId: null,
     avatarStyle: normalizeAppearance(draft.appearance, seed),
     lorebook: draft.lorebook,
+    speechExamples: draft.speechExamples,
   });
   if (imagePath) {
     try {

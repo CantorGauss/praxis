@@ -51,6 +51,12 @@ export type Persona = {
    * leurs mots-clés reviennent dans la scène. null = aucune.
    */
   lorebook: Lorebook | null;
+  /**
+   * Exemples de répliques qui donnent sa voix au personnage (le `mes_example`
+   * des cartes SillyTavern) : de petits échanges séparés par une ligne vide,
+   * chaque ligne préfixée de son locuteur. null = aucun.
+   */
+  speechExamples: string | null;
   createdAt: string;
   updatedAt: string;
 };

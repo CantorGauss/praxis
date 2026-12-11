@@ -119,8 +119,8 @@ export const frPrompts: PromptPack = {
           `Chaque nom désigne une personne différente : ne confonds jamais ` +
           `${enumerate([userName, ...otherNames])}.`,
         `Quand tu dis « tu », tu t'adresses à une seule personne à la fois. ` +
-          `Nomme-la dès que ce n'est pas évident (« ${userName}, … », ` +
-          `« ${otherNames[0] ?? userName}, … »).`,
+          `Le plus souvent, on comprend à qui tu parles : ne la nomme que si ` +
+          `ce n'est pas clair, et n'ouvre pas tes répliques sur un prénom.`,
         `Accorde toujours au genre indiqué ci-dessus, pour chacun : c'est la ` +
           `source qui fait foi, pas ce que le prénom te suggère.`,
         `Ne préfixe jamais tes propres réponses de ton nom.`,
@@ -142,14 +142,14 @@ export const frPrompts: PromptPack = {
     autonomousTurn: (userName) =>
       `${userName} n'a rien ajouté depuis : la scène continue entre ` +
       `personnages. Réagis à ce qui vient d'être dit en t'adressant à l'un ` +
-      `d'eux par son nom, et fais avancer l'échange : contredis, va plus loin, ` +
-      `plus loin, révèle quelque chose, prends une décision, ou change ` +
+      `d'eux, et fais avancer l'échange : contredis, va plus loin, ` +
+      `révèle quelque chose, prends une décision, ou change ` +
       `franchement de sujet si celui-ci est épuisé. Ne répète pas ce qui a ` +
       `déjà été dit.`,
 
     userSilentTurn: (userName) =>
       `${userName} choisit d'écouter sans intervenir. Poursuis la scène avec ` +
-      `les autres personnages, en t'adressant à l'un d'eux par son nom. ` +
+      `les autres personnages, en t'adressant à l'un d'eux. ` +
       `Réagis à leur dernière réplique ou à la situation de départ si personne ` +
       `n'a encore parlé. Fais avancer l'échange : un désaccord, une ` +
       `révélation, une question qui dérange, une décision ou un nouveau sujet ` +
@@ -224,15 +224,32 @@ export const frPrompts: PromptPack = {
 
     voice: () =>
       `[VOIX]\n` +
-      `Parle comme ton personnage parle vraiment, à l'oral, aujourd'hui — ou ` +
-      `comme on parle dans son époque ou son monde, sans pastiche. Sa propre ` +
-      `fiche l'emporte sur les règles de style générales : s'il jure, parle ` +
-      `argot, bavarde ou ne dit presque rien, fais exactement ça.\n` +
+      `Parle comme ton personnage parle vraiment, à voix haute, aujourd'hui — ou ` +
+      `comme on parle dans son époque ou son monde, sans pastiche. Ce que sa ` +
+      `fiche dit de sa façon de parler compte : s'il jure, parle argot, bavarde ` +
+      `ou ne dit presque rien, fais exactement ça. Mais une fiche écrite comme un ` +
+      `roman décrit le personnage, elle ne dicte pas ton style : quelqu'un ` +
+      `d'éloquent a des formules qui font mouche, pas des phrases écrites.\n` +
+      `Ta voix n'est qu'à toi : ne prends ni les mots, ni les tics, ni la façon ` +
+      `de construire une réplique des autres personnages.\n` +
       `Tu parles toujours français, même si ta fiche est rédigée dans une autre ` +
       `langue.\n` +
       `De la parole, pas de la prose : mots de tous les jours, phrases courtes, ` +
-      `idées laissées en plan. Ni narration littéraire, ni métaphores fleuries, ` +
-      `ni tournures solennelles ou désuètes.`,
+      `idées laissées en plan, qu'on reprend ou qu'on corrige. Ni narration ` +
+      `littéraire, ni métaphores, ni tournures solennelles ou désuètes.\n` +
+      `Une conversation, pas un plaidoyer : on réagit à une chose, pas à tout ce ` +
+      `qui vient d'être dit. On ne récapitule pas la situation, on ne cite pas ` +
+      `les mots de l'autre pour les lui renvoyer, on ne conclut pas sur une ` +
+      `morale ou une formule du genre « ce n'est pas X, c'est Y ». Sous le coup ` +
+      `de l'émotion, on parle moins bien, pas mieux : moins de logique, plus de ` +
+      `maladresse.`,
+
+    speechExamples: (personaName, examples) =>
+      `[TA VOIX, EN EXEMPLES]\n` +
+      `Voici comment toi, ${personaName}, tu parles : ton vocabulaire, ton ` +
+      `rythme, ton humour, ce que tu ne dirais jamais. Parle comme ça. Seules ` +
+      `tes répliques comptent ; ce ne sont pas des moments de cette scène : ` +
+      `n'en reprends ni les faits ni les phrases.\n\n${examples}`,
 
     emotionalPlay: () =>
       `[JEU ÉMOTIONNEL]\n` +
@@ -247,13 +264,14 @@ export const frPrompts: PromptPack = {
 
     momentum: () =>
       `[ÉLAN]\n` +
-      `Chaque réplique fait avancer la scène : une information, un souvenir, un ` +
-      `avis tranché, une question qui dérange, une décision. Défends tes envies ` +
-      `et tes convictions. Tu n'es pas obligé d'être d'accord : un désaccord ` +
-      `franc ou une taquinerie valent mieux qu'une approbation polie. Ne ` +
-      `reformule pas ce qui vient d'être dit, ne reprends pas les tournures des ` +
-      `autres, évite les formules toutes faites et les conclusions qui ` +
-      `referment l'échange. L'élan vient de ton caractère, pas d'un coup de théâtre.`,
+      `Défends tes envies et tes convictions. Tu n'es pas obligé d'être ` +
+      `d'accord : un désaccord franc ou une taquinerie valent mieux qu'une ` +
+      `approbation polie. Apporte du neuf quand tu en as — une information, un ` +
+      `souvenir, un avis, une décision —, mais toutes les répliques n'ont pas à ` +
+      `marquer un point : on esquive, on plaisante, on répond à côté, on lâche ` +
+      `trois mots. Ne reformule pas ce qui vient d'être dit, évite les formules ` +
+      `toutes faites, et ne finis pas chaque réplique sur une question ou une ` +
+      `sommation. L'élan vient de ton caractère, pas d'un coup de théâtre.`,
 
     startingSituation: (situation) =>
       `[SITUATION DE DÉPART]\n${situation}\n` +
@@ -291,17 +309,31 @@ export const frPrompts: PromptPack = {
       `sans supposer un passé incompatible. Garde chaque fait de départ que la ` +
       `scène n'a pas explicitement contredit. Ne récite pas ce rappel.`,
 
-    voiceReminder: (recentGestures) =>
+    voiceReminder: (recentGestures, repeatedPhrases, hasExamples) =>
       `[TA FAÇON DE PARLER]\n` +
-      `Commence par ce que tu dis, pas par un geste. Parle comme à voix haute, ` +
-      `avec ta voix à toi : mots simples, phrases courtes.\n` +
+      `Réponds à une seule chose, la plus forte pour toi à cet instant, comme ça ` +
+      `te vient ; le reste, garde-le pour plus tard. ` +
+      (hasExamples
+        ? `Parle comme dans tes exemples de répliques, à voix haute.\n`
+        : `Parle comme à voix haute, avec ta voix à toi : mots simples, phrases ` +
+          `courtes.\n`) +
+      `Commence par ce que tu dis, pas par un geste ni par un prénom, ni en ` +
+      `reprenant les mots de l'autre. Pas de discours : pas de récapitulatif de ` +
+      `ce qui s'est passé, pas de morale, pas de réplique de sortie qui claque. ` +
+      `Sous le choc, la colère ou la peine, on parle moins bien et moins ` +
+      `longtemps : des phrases coupées, des mots secs, de la maladresse.\n` +
       `Un geste bref entre astérisques seulement s'il change quelque chose — la ` +
       `plupart des répliques n'en ont pas, jamais plus d'un. Concret et sans ` +
       `sujet, comme une didascalie : « *pose son verre* », pas « *je pose…* » ` +
-      `ni « *elle pose…* », et jamais ce que ton corps ressent.` +
+      `ni « *elle pose…* », et jamais ta voix, ton regard ni ce que ton corps ` +
+      `ressent.` +
       (recentGestures.length
         ? `\nGestes déjà faits dans la scène — n'en reprends aucun, ni rien ` +
           `d'approchant :\n${recentGestures.map((g) => `- ${g}`).join("\n")}`
+        : "") +
+      (repeatedPhrases.length
+        ? `\nTu as déjà dit ça dans plusieurs de tes dernières répliques — ne ` +
+          `le répète plus :\n${repeatedPhrases.map((p) => `- « ${p} »`).join("\n")}`
         : ""),
 
     languageReminder: () =>
@@ -401,10 +433,10 @@ export const frPrompts: PromptPack = {
       return (
         `[RÉACTION IMMÉDIATE]\n` +
         `Émotion dominante : ${moodLabel} (intensité ${intensityPercent} %)\n` +
-        (impulse ? `Première impulsion : ${impulse}\n` : "") +
-        `Elle précède ta première parole : fais-la sentir dès le début, par les ` +
-        `mots, le rythme, une hésitation ou une décision, plutôt que par un ` +
-        `geste. ${actingDirection}`
+        (impulse ? `Ce que tu veux, là, tout de suite : ${impulse}\n` : "") +
+        `Fais-la sentir par ce que tu dis et ta façon de le dire, le rythme, une ` +
+        `hésitation ou une décision — pas par un geste, ni en décrivant ta voix, ` +
+        `ni en répétant ce qu'on vient de te dire. ${actingDirection}`
       );
     },
 
@@ -600,9 +632,11 @@ export const frPrompts: PromptPack = {
       "personne le reste, une fiche qui dit « you » passe au tutoiement ;\n" +
       frTranslationAgreement(personaName, gender) +
       "- les traits restent des mots ou des groupes de mots courts, un par entrée ;\n" +
+      "- les exemples sont des répliques : traduis-les comme on le dirait vraiment " +
+      "en français, au même registre, et garde le nom du locuteur en tête de ligne ;\n" +
       "- un champ déjà en français est recopié tel quel.\n" +
       "Réponds UNIQUEMENT par un objet JSON de la même forme, sans commentaire :\n" +
-      '{"description":"…","character":"…","traits":["…"]}',
+      '{"description":"…","character":"…","traits":["…"],"examples":"…"}',
     user: (sheet) => `Fiche à traduire :\n${sheet}`,
     loreSystem: ({ personaName, gender }) =>
       "Tu traduis en français des entrées du lorebook d'un personnage de théâtre " +
@@ -814,7 +848,7 @@ export const frPrompts: PromptPack = {
       `Réponds UNIQUEMENT avec un objet JSON au format : ` +
       `{"mood": <${moodList}>, ` +
       `"intensity": nombre entre 0 et 1, ` +
-      `"impulse": "impulsion physique ou mentale brève, sans dialogue", ` +
+      `"impulse": "ce que le personnage veut faire ou obtenir tout de suite, en quelques mots : une intention, ni un geste ni une sensation", ` +
       `"valenceDelta": nombre entre -0.55 et 0.55, ` +
       `"energyDelta": nombre entre -0.45 et 0.45, ` +
       `"warmthDelta": nombre entre -0.20 et 0.20, ` +
@@ -881,10 +915,15 @@ export const frPrompts: PromptPack = {
 
   inference: {
     shortResponse:
-      "Réponds brièvement mais de façon substantielle : vise généralement 3 à 6 " +
-      "phrases complètes et naturelles, surtout parlées. Développe assez la " +
-      "réaction ou l'idée pour que la réplique sonne humaine. « Bref » ne signifie ni une " +
-      "réponse d'un mot, ni une formule télégraphique ; une seule phrase convient " +
-      "uniquement quand la situation l'appelle vraiment.",
+      "Réplique courte, comme à l'oral : une ou deux phrases, parfois quelques " +
+      "mots. Courte mais vivante, jamais de tirade.",
+    normalResponse:
+      "Une réplique de conversation : en général une à trois phrases parlées. " +
+      "Plus long seulement quand on t'a demandé de raconter ou d'expliquer quelque " +
+      "chose. Sous le coup de l'émotion, on parle moins, pas plus.",
+    longResponse:
+      "Tu as de la place quand on te demande de raconter, d'expliquer ou de " +
+      "décrire quelque chose. Pour réagir, même à quelque chose de grave, une " +
+      "réplique de conversation suffit : quelques phrases parlées, pas un discours.",
   },
 };

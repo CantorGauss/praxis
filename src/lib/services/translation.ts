@@ -15,11 +15,13 @@ import type { ConnectionTarget, Persona } from "../types";
 import { DEFAULT_PROMPT_PACK, type PromptPack } from "../i18n/prompts";
 import { chatCompletion, noThinkingRequestParameters } from "./llmClient";
 import { mergeKeys, type LoreEntry, type Lorebook } from "./lorebook";
+import { normalizeSpeechExamples } from "./speechExamples";
 
 export type TranslatedSheet = {
   description: string | null;
   systemPrompt: string;
   stableTraits: string[];
+  speechExamples: string | null;
 };
 
 /** Au-delà, une liste de traits ne stabilise plus rien. */
@@ -27,13 +29,14 @@ const MAX_TRAITS = 12;
 
 /** Ce que le modèle reçoit : les seuls champs à traduire, sous des noms parlants. */
 export function sheetForTranslation(
-  persona: Pick<Persona, "description" | "systemPrompt" | "stableTraits">,
+  persona: Pick<Persona, "description" | "systemPrompt" | "stableTraits" | "speechExamples">,
 ): string {
   return JSON.stringify(
     {
       description: persona.description ?? "",
       character: persona.systemPrompt,
       traits: persona.stableTraits,
+      examples: persona.speechExamples ?? "",
     },
     null,
     2,
@@ -48,7 +51,7 @@ export function sheetForTranslation(
  */
 export function parseTranslation(
   raw: string,
-  original: Pick<Persona, "description" | "stableTraits">,
+  original: Pick<Persona, "description" | "stableTraits" | "speechExamples">,
 ): TranslatedSheet | null {
   const start = raw.indexOf("{");
   const end = raw.lastIndexOf("}");
@@ -74,9 +77,15 @@ export function parseTranslation(
         .filter(Boolean)
         .slice(0, MAX_TRAITS)
     : [];
+  // Des exemples perdus en route valent moins que ceux d'origine.
+  const examples =
+    original.speechExamples && typeof record.examples === "string"
+      ? normalizeSpeechExamples(record.examples) ?? original.speechExamples
+      : original.speechExamples;
   return {
     description,
     systemPrompt: character,
+    speechExamples: examples,
     // Pas de traits inventés là où il n'y en avait pas ; des traits perdus en
     // route valent moins que les traits d'origine.
     stableTraits:
@@ -170,7 +179,13 @@ export type TranslationInput = {
   modelId: string;
   persona: Pick<
     Persona,
-    "name" | "gender" | "description" | "systemPrompt" | "stableTraits" | "lorebook"
+    | "name"
+    | "gender"
+    | "description"
+    | "systemPrompt"
+    | "stableTraits"
+    | "lorebook"
+    | "speechExamples"
   >;
   extraParameters?: Record<string, unknown>;
   /** Pack de la langue cible : celle des conversations. */

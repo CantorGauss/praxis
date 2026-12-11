@@ -100,6 +100,7 @@ const persona: Persona = {
   avatarSetId: null,
   avatarStyle: null,
   lorebook: null,
+  speechExamples: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-02T00:00:00.000Z",
 };
@@ -209,6 +210,7 @@ describe("cardToPersona", () => {
       maxOutputTokens: null,
       appearance: null,
       lorebook: null,
+      speechExamples: null,
     });
   });
 
@@ -281,6 +283,7 @@ describe("export vers SillyTavern", () => {
       maxOutputTokens: 300,
       appearance: null,
       lorebook: null,
+      speechExamples: null,
     });
   });
 
@@ -331,6 +334,33 @@ describe("export vers SillyTavern", () => {
       insertionOrder: 50,
       extra: { extensions: { probability: 80, selectiveLogic: 0 } },
     });
+  });
+
+  it("importe les exemples de dialogue et les réécrit au format SillyTavern", () => {
+    const imported = cardToPersona(
+      card({
+        description: "Seraphina guards the forest.",
+        mes_example:
+          "<START>\n{{user}}: Who are you?\n{{char}}: The one who stitched you up. Sit.\n" +
+          "<START>\r\n{{char}}: *sniffs the air* Smoke. Again.",
+      }),
+      "Jeff",
+    )!;
+    expect(imported.speechExamples).toBe(
+      "Jeff: Who are you?\nSeraphina: The one who stitched you up. Sit.\n\n" +
+        "Seraphina: *sniffs the air* Smoke. Again.",
+    );
+    expect(cardToPersona(card({ description: "x", mes_example: "  <START>  " }), "Jeff")!.speechExamples)
+      .toBeNull();
+
+    const written = personaToCardV2({
+      ...persona,
+      speechExamples: "Jeff : Tu viens ?\nHélène Marchal : Non.\n\nHélène Marchal : Asseyez-vous.",
+    }).data.mes_example;
+    expect(written).toBe(
+      "<START>\nJeff : Tu viens ?\n{{char}}: Non.\n<START>\n{{char}}: Asseyez-vous.",
+    );
+    expect(personaToCardV2(persona).data.mes_example).toBe("");
   });
 
   it("n'écrit pas de lorebook vide", () => {

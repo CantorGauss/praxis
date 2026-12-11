@@ -22,6 +22,7 @@ const original = {
   systemPrompt: "Seraphina guards the forest. She heals the wounded.",
   stableTraits: ["gentle", "stubborn"],
   lorebook: null,
+  speechExamples: null,
 };
 
 describe("parseTranslation", () => {
@@ -32,6 +33,7 @@ describe("parseTranslation", () => {
       description: "Gardienne de la forêt",
       systemPrompt: "Seraphina garde la forêt.",
       stableTraits: ["douce", "têtue"],
+      speechExamples: null,
     });
   });
 
@@ -47,14 +49,35 @@ describe("parseTranslation", () => {
       description: "Forest guardian",
       systemPrompt: "Texte.",
       stableTraits: ["gentle", "stubborn"],
+      speechExamples: null,
     });
   });
 
   it("n'invente ni description ni traits absents de l'original", () => {
-    const bare = { description: null, stableTraits: [] };
+    const bare = { description: null, stableTraits: [], speechExamples: null };
     expect(
-      parseTranslation('{"description":"Inventée","character":"Texte.","traits":["neuf"]}', bare),
-    ).toEqual({ description: null, systemPrompt: "Texte.", stableTraits: [] });
+      parseTranslation(
+        '{"description":"Inventée","character":"Texte.","traits":["neuf"],"examples":"Anna : Inventé."}',
+        bare,
+      ),
+    ).toEqual({ description: null, systemPrompt: "Texte.", stableTraits: [], speechExamples: null });
+  });
+
+  it("traduit les exemples de répliques, et garde l'original si la traduction les perd", () => {
+    const original = {
+      description: null,
+      stableTraits: [],
+      speechExamples: "Anna: Seriously?\nJeff: Yes.\n\nAnna: Fine.",
+    };
+    expect(
+      parseTranslation(
+        '{"character":"Texte.","examples":"Anna : Sérieux ?\\nJeff : Oui.\\n\\n\\nAnna : Bon."}',
+        original,
+      )?.speechExamples,
+    ).toBe("Anna : Sérieux ?\nJeff : Oui.\n\nAnna : Bon.");
+    expect(
+      parseTranslation('{"character":"Texte.","examples":""}', original)?.speechExamples,
+    ).toBe(original.speechExamples);
   });
 });
 

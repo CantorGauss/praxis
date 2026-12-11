@@ -91,11 +91,15 @@ export function responseLengthPreset(value: number | null | undefined) {
   );
 }
 
-/** La limite de tokens est un plafond ; cette consigne donne aussi une cible. */
+/**
+ * La limite de tokens est un plafond ; cette consigne donne la cible. Sans
+ * elle, un modèle hébergé remplit l'espace et chaque réplique devient un
+ * paragraphe de roman.
+ */
 export function responseLengthInstruction(
   value: number | null | undefined,
   pack: PromptPack = DEFAULT_PROMPT_PACK,
-): string | null {
-  if (responseLengthPreset(value).id !== "short") return null;
-  return pack.inference.shortResponse;
+): string {
+  const id = responseLengthPreset(value).id;
+  return pack.inference[`${id}Response`];
 }

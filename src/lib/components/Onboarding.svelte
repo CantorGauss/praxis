@@ -104,6 +104,7 @@
       avatarSetId: null,
       avatarStyle: appearanceFromSeed(name),
       lorebook: null,
+      speechExamples: null,
     });
     app.settings.defaultPersonaId = persona.id;
     app.settings.onboarded = true;
