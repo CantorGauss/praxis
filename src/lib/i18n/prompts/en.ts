@@ -302,15 +302,17 @@ export const enPrompts: PromptPack = {
 
     voiceReminder: (recentGestures, repeatedPhrases, hasExamples) =>
       `[HOW YOU TALK]\n` +
-      `Start with what you say, not with a gesture or a name. ` +
+      `Answer one thing only, whatever matters most to you right now, the way it ` +
+      `comes out; keep the rest for later. ` +
       (hasExamples
-        ? `Talk the way you do in your example lines, out loud, straight to the point. `
+        ? `Talk the way you do in your example lines, out loud.\n`
         : `Talk as you would out loud, in your own voice: plain words, short ` +
-          `sentences, straight to the point. `) +
-      `Don't open by repeating or quoting what was just said to you: ` +
-      `answer it. No recap, no moral; stop once it's said, without necessarily ` +
-      `ending on a question. If your earlier lines sounded written or ran long, ` +
-      `don't imitate them.\n` +
+          `sentences.\n`) +
+      `Start with what you say, not with a gesture or a name, and not by ` +
+      `repeating the other person's words. No speeches: no recap of what ` +
+      `happened, no moral, no parting line that slams like a film exit. In shock, ` +
+      `anger or hurt, people speak worse and less: broken sentences, curt words, ` +
+      `clumsiness.\n` +
       `A brief gesture between asterisks only if it changes something — most ` +
       `lines have none, never more than one. Concrete and without a subject, ` +
       `like a stage direction: "*puts the glass down*", not "*I put…*" or ` +
@@ -868,12 +870,12 @@ export const enPrompts: PromptPack = {
       "A short line, the way people talk: one or two sentences, sometimes just a " +
       "few words. Short but alive, never a speech.",
     normalResponse:
-      "A line of conversation, not a paragraph: usually two to four spoken " +
-      "sentences. Longer only when the moment truly demands it — a confession, an " +
-      "outburst, an explanation someone asked for.",
+      "A line of conversation: usually one to three spoken sentences. Longer only " +
+      "when someone asked you to tell or explain something. Under strong emotion, " +
+      "people say less, not more.",
     longResponse:
-      "You have room when the moment demands it — a confession, an outburst, a " +
-      "story someone asked for. The rest of the time, a line of conversation is " +
-      "enough. It stays speech, not written narration.",
+      "You have room when someone asks you to tell, explain or describe something. " +
+      "To react, even to something serious, a line of conversation is enough: a " +
+      "few spoken sentences, not a speech.",
   },
 };

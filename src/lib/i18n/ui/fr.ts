@@ -33,8 +33,8 @@ export const frUi: UiStrings = {
 
   responseLength: {
     short: { label: "Brèves", reply: "brève", description: "1 ou 2 phrases parlées" },
-    normal: { label: "Normales", reply: "normale", description: "2 à 4 phrases, plus si besoin" },
-    long: { label: "Longues", reply: "longue", description: "Des tirades quand ça s'y prête" },
+    normal: { label: "Normales", reply: "normale", description: "1 à 3 phrases, plus si on le demande" },
+    long: { label: "Longues", reply: "longue", description: "Peut raconter longuement si on le demande" },
   },
 
   sidebar: {

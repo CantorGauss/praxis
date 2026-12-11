@@ -32,10 +32,17 @@ describe("réglages d'inférence lisibles", () => {
   });
 
   it("donne une cible à chaque preset, pour que normal ne devienne pas un paragraphe", () => {
-    expect(responseLengthInstruction(1024)).toContain("not a paragraph");
-    expect(responseLengthInstruction(1024, frPrompts)).toContain("deux à quatre phrases parlées");
-    expect(responseLengthInstruction(2048, frPrompts)).toContain("pas de la narration écrite");
-    expect(responseLengthInstruction(null, frPrompts)).toContain("pas un paragraphe");
+    expect(responseLengthInstruction(1024)).toContain("one to three spoken sentences");
+    expect(responseLengthInstruction(1024, frPrompts)).toContain("une à trois phrases parlées");
+    expect(responseLengthInstruction(null, frPrompts)).toContain("une à trois phrases parlées");
+  });
+
+  it("ne fait pas de l'émotion une raison de s'étendre, même en long", () => {
+    expect(responseLengthInstruction(1024, frPrompts)).toContain("on parle moins, pas plus");
+    expect(responseLengthInstruction(2048, frPrompts)).toContain("même à quelque chose de grave");
+    expect(responseLengthInstruction(2048, frPrompts)).toContain("pas un discours");
+    expect(responseLengthInstruction(2048, frPrompts)).not.toContain("colère");
+    expect(responseLengthInstruction(2048)).toContain("not a speech");
   });
 });
 

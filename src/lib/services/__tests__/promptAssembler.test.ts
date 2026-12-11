@@ -345,7 +345,7 @@ describe("assemblePrompt", () => {
     expect(tail).toContain("une ou deux phrases");
     expect(short.system).not.toContain("[LONGUEUR DE RÉPONSE]");
     const normal = assemblePrompt(baseInput()).messages.at(-1)?.content ?? "";
-    expect(normal).toContain("pas un paragraphe");
+    expect(normal).toContain("une à trois phrases parlées");
     expect(normal.indexOf("[LONGUEUR DE RÉPONSE]")).toBeLessThan(normal.indexOf("[TA FAÇON DE PARLER]"));
   });
 
@@ -385,8 +385,18 @@ describe("assemblePrompt : élan de la scène", () => {
   it("limite les didascalies des personnages, au plus près de la réplique", () => {
     expect(assemblePrompt(baseInput()).messages.at(-1)?.content).toContain("la plupart des répliques n'en ont pas, jamais plus d'un");
     expect(assemblePrompt(baseInput({ pack: enPrompts })).messages.at(-1)?.content).toContain("most lines have none, never more than one");
-    expect(assemblePrompt(baseInput()).messages.at(-1)?.content).toContain("Ne commence pas par redire ou citer ce qu'on vient de te dire");
-    expect(assemblePrompt(baseInput({ pack: enPrompts })).messages.at(-1)?.content).toContain("Don't open by repeating or quoting what was just said");
+    expect(assemblePrompt(baseInput()).messages.at(-1)?.content).toContain("ni en reprenant les mots de l'autre");
+    expect(assemblePrompt(baseInput({ pack: enPrompts })).messages.at(-1)?.content).toContain("not by repeating the other person's words");
+  });
+
+  it("demande une réplique qui réagit à une seule chose, sans discours", () => {
+    const tail = assemblePrompt(baseInput()).messages.at(-1)?.content ?? "";
+    expect(tail).toContain("Réponds à une seule chose");
+    expect(tail).toContain("Pas de discours");
+    expect(tail).toContain("on parle moins bien et moins longtemps");
+    const en = assemblePrompt(baseInput({ pack: enPrompts })).messages.at(-1)?.content ?? "";
+    expect(en).toContain("Answer one thing only");
+    expect(en).toContain("No speeches");
   });
 
   it("nomme les tics du personnage, pas ceux des autres", () => {
@@ -889,5 +899,60 @@ describe("assemblePrompt et connaissances du personnage", () => {
       baseInput({ pack: enPrompts, persona: persona({ lorebook: lore }) }),
     );
     expect(result.system).toContain("[WHAT YOU KNOW]");
+  });
+});
+
+describe("assemblePrompt : répliques passées relues condensées", () => {
+  const tirade =
+    "Attends. Tu viens de dire quoi, là ? Trois ans de vie commune, et tu la " +
+    "jettes comme ça, devant moi, sans même la regarder partir. Je te " +
+    "reconnais plus, Jeff. Tu sais ce que ça dit de toi ? Que t'as jamais eu " +
+    "le courage de rien, ni avec elle, ni avec moi, ni avec personne. Et moi " +
+    "je suis censée applaudir ? Non. Je rentre chez moi.";
+
+  it("condense les longues répliques du personnage, pas ce qui est enregistré", () => {
+    const recent = [
+      message("1", "user", "Je veux plus la voir."),
+      message("2", "assistant", tirade),
+      message("3", "user", "Reste."),
+    ];
+    const result = assemblePrompt(baseInput({ recentMessages: recent }));
+    const own = result.messages.find((m) => m.role === "assistant")?.content ?? "";
+    expect(own.startsWith("Attends. Tu viens de dire quoi, là ?")).toBe(true);
+    expect(own.endsWith("Je rentre chez moi.")).toBe(true);
+    expect(own).not.toContain("applaudir");
+    expect(own.length).toBeLessThan(tirade.length);
+    expect(recent[1].content).toBe(tirade);
+  });
+
+  it("laisse entières ses répliques courtes", () => {
+    const short = "Non. Je t'adore, mais non. Je refais pas ton logo une quatrième fois gratos.";
+    const result = assemblePrompt(
+      baseInput({ recentMessages: [message("1", "user", "Tu peux ?"), message("2", "assistant", short), message("3", "user", "Allez.")] }),
+    );
+    expect(result.messages.find((m) => m.role === "assistant")?.content).toBe(short);
+  });
+
+  it("en scène, ne condense que les répliques du locuteur", () => {
+    const label = (m: Message) => (m.role === "user" ? "Jeff" : m.personaName ?? "?");
+    const scene = {
+      speakerId: "p1",
+      speakerName: "Anna",
+      speakerGender: "feminine" as const,
+      otherNames: ["Marc"],
+      others: [{ name: "Marc", gender: "masculine" as const }],
+      label,
+    };
+    const marc = { ...message("2", "assistant", tirade, "p2"), personaName: "Marc" };
+    const anna = { ...message("3", "assistant", tirade, "p1"), personaName: "Anna" };
+    const result = assemblePrompt(
+      baseInput({ scene, recentMessages: [message("1", "user", "Alors ?"), marc, anna, message("4", "user", "Et toi ?")] }),
+    );
+    const text = result.messages.map((m) => m.content).join("\n");
+    expect(text).toContain("applaudir");
+    const own = result.messages.filter((m) => m.role === "assistant").map((m) => m.content);
+    expect(own).toHaveLength(1);
+    expect(own[0]).not.toContain("applaudir");
+    expect(own[0].endsWith("Je rentre chez moi.")).toBe(true);
   });
 });

@@ -13,7 +13,7 @@ import type { ChatMessage } from "./llmClient";
 import { responseLengthInstruction } from "./inference";
 import { sheetLanguageDiffers } from "./language";
 import { NO_LORE, selectLore, type LoreSelection } from "./lorebook";
-import { limitGestures, publicText, recentGestures } from "./messageFormat";
+import { condenseLine, limitGestures, publicText, recentGestures } from "./messageFormat";
 import { rankByRelevance, recallPassages, type RecallDocument } from "./recall";
 import { repeatedPhrases } from "./stagnation";
 import { selectSpeechExamples } from "./speechExamples";
@@ -490,13 +490,17 @@ export function assemblePrompt(input: AssembleInput): AssembledPrompt {
 
   // Les répliques passées sont montrées au modèle dans la forme qu'on attend
   // de lui (un geste au plus) : il imite l'historique plus que les consignes.
+  // Les siennes, il les relit condensées : face à ses propres tirades, il en
+  // écrit une de plus. Celles des autres restent entières, puisqu'il y répond.
+  const ownId = input.scene?.speakerId ?? null;
   const usable = input.recentMessages
     .filter((m) => m.content.trim().length > 0 && m.status !== "error")
-    .map((m) =>
-      m.role === "assistant" && (m.kind ?? "speech") === "speech"
-        ? { ...m, content: limitGestures(m.content) }
-        : m,
-    );
+    .map((m) => {
+      if (m.role !== "assistant" || (m.kind ?? "speech") !== "speech") return m;
+      const content = limitGestures(m.content);
+      const own = ownId === null || m.personaId === ownId;
+      return { ...m, content: own ? condenseLine(content) : content };
+    });
   // En scène de groupe, l'historique est réécrit du point de vue du locuteur :
   // ses répliques restent `assistant`, les autres deviennent des blocs nommés.
   const messages: ChatMessage[] = input.scene

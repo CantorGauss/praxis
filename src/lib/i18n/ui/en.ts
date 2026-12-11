@@ -34,8 +34,8 @@ export const enUi = {
 
   responseLength: {
     short: { label: "Short", reply: "short", description: "1 or 2 spoken sentences" },
-    normal: { label: "Normal", reply: "normal", description: "2 to 4 sentences, more if needed" },
-    long: { label: "Long", reply: "long", description: "Tirades when the moment calls" },
+    normal: { label: "Normal", reply: "normal", description: "1 to 3 sentences, more if asked" },
+    long: { label: "Long", reply: "long", description: "Can tell things at length when asked" },
   },
 
   sidebar: {

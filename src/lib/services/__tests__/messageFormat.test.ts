@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  condenseLine,
   countAsides,
   limitGestures,
   publicText,
@@ -148,5 +149,38 @@ describe("limitGestures", () => {
       previous = shown;
     }
     expect(limitGestures(full)).toBe("*croise les bras* Bon.\n\nAlors voilà le deal.");
+  });
+});
+
+describe("condenseLine", () => {
+  const words = (n: number, w = "mot") => Array.from({ length: n }, () => w).join(" ");
+
+  it("laisse intacte une réplique sous le seuil", () => {
+    const line = "*pose son sac* Bon. On en parle, ou tu préfères faire la tête ?";
+    expect(condenseLine(line)).toBe(line);
+  });
+
+  it("garde les premières phrases puis la dernière", () => {
+    const line = `Début. ${words(20)}. ${words(20)}. ${words(20)}. Je pars.`;
+    expect(condenseLine(line)).toBe(`Début. ${words(20)}. Je pars.`);
+  });
+
+  it("ne coupe jamais un geste ni un aparté", () => {
+    const line =
+      `*prend son sac. lentement* Bon. (aparté : il m'énerve. vraiment.) ${words(25)}. ${words(25)}. Salut.`;
+    const out = condenseLine(line);
+    expect(out.startsWith("*prend son sac. lentement* Bon. (aparté : il m'énerve. vraiment.)")).toBe(true);
+    expect(out.endsWith("Salut.")).toBe(true);
+    expect(out.split("*").length).toBe(3);
+  });
+
+  it("garde les points de suspension d'ouverture", () => {
+    const line = `...Quoi ? ${words(30)}. ${words(30)}. Non.`;
+    expect(condenseLine(line).startsWith("...Quoi ?")).toBe(true);
+  });
+
+  it("laisse entière une longue phrase unique, faute de coupure propre", () => {
+    const line = words(60);
+    expect(condenseLine(line)).toBe(line);
   });
 });

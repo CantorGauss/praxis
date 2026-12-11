@@ -311,15 +311,17 @@ export const frPrompts: PromptPack = {
 
     voiceReminder: (recentGestures, repeatedPhrases, hasExamples) =>
       `[TA FAÇON DE PARLER]\n` +
-      `Commence par ce que tu dis, pas par un geste ni par un prénom. ` +
+      `Réponds à une seule chose, la plus forte pour toi à cet instant, comme ça ` +
+      `te vient ; le reste, garde-le pour plus tard. ` +
       (hasExamples
-        ? `Parle comme dans tes exemples de répliques, à voix haute, droit au but. `
+        ? `Parle comme dans tes exemples de répliques, à voix haute.\n`
         : `Parle comme à voix haute, avec ta voix à toi : mots simples, phrases ` +
-          `courtes, droit au but. `) +
-      `Ne commence pas par redire ou citer ce qu'on vient de te ` +
-      `dire : réponds-y. Pas de récapitulatif, pas de morale ; arrête-toi quand ` +
-      `c'est dit, sans forcément finir sur une question. Si tes répliques ` +
-      `précédentes sonnaient écrit ou s'étiraient, ne les imite pas.\n` +
+          `courtes.\n`) +
+      `Commence par ce que tu dis, pas par un geste ni par un prénom, ni en ` +
+      `reprenant les mots de l'autre. Pas de discours : pas de récapitulatif de ` +
+      `ce qui s'est passé, pas de morale, pas de réplique de sortie qui claque. ` +
+      `Sous le choc, la colère ou la peine, on parle moins bien et moins ` +
+      `longtemps : des phrases coupées, des mots secs, de la maladresse.\n` +
       `Un geste bref entre astérisques seulement s'il change quelque chose — la ` +
       `plupart des répliques n'en ont pas, jamais plus d'un. Concret et sans ` +
       `sujet, comme une didascalie : « *pose son verre* », pas « *je pose…* » ` +
@@ -886,12 +888,12 @@ export const frPrompts: PromptPack = {
       "Réplique courte, comme à l'oral : une ou deux phrases, parfois quelques " +
       "mots. Courte mais vivante, jamais de tirade.",
     normalResponse:
-      "Une réplique de conversation, pas un paragraphe : en général deux à quatre " +
-      "phrases parlées. Plus long seulement quand le moment l'exige vraiment — un " +
-      "aveu, une colère, une explication qu'on t'a demandée.",
+      "Une réplique de conversation : en général une à trois phrases parlées. " +
+      "Plus long seulement quand on t'a demandé de raconter ou d'expliquer quelque " +
+      "chose. Sous le coup de l'émotion, on parle moins, pas plus.",
     longResponse:
-      "Tu as de la place quand le moment l'exige — un aveu, une colère, une " +
-      "histoire qu'on t'a demandée. Le reste du temps, une réplique de " +
-      "conversation suffit. Ça reste de la parole, pas de la narration écrite.",
+      "Tu as de la place quand on te demande de raconter, d'expliquer ou de " +
+      "décrire quelque chose. Pour réagir, même à quelque chose de grave, une " +
+      "réplique de conversation suffit : quelques phrases parlées, pas un discours.",
   },
 };
