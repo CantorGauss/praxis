@@ -33,9 +33,9 @@ export const enUi = {
   },
 
   responseLength: {
-    short: { label: "Short", reply: "short", description: "3 to 6 natural sentences" },
-    normal: { label: "Normal", reply: "normal", description: "A developed answer" },
-    long: { label: "Long", reply: "long", description: "A very detailed answer" },
+    short: { label: "Short", reply: "short", description: "1 or 2 spoken sentences" },
+    normal: { label: "Normal", reply: "normal", description: "2 to 4 sentences, more if needed" },
+    long: { label: "Long", reply: "long", description: "Tirades when the moment calls" },
   },
 
   sidebar: {
@@ -269,6 +269,13 @@ export const enUi = {
     stableTraitsHint:
       "A few optional words to keep their personality steady.",
     traitsPlaceholder: "e.g. curious, direct, protective",
+    speechExamples: "How they talk",
+    speechExamplesHint:
+      "A few typical lines, in short exchanges separated by a blank line. " +
+      "This is what gives the character a voice of their own.",
+    speechExamplesPlaceholder: (name: string, userName: string) =>
+      `${userName}: Shall we go?\n${name}: Two minutes. Let me finish my coffee.\n\n` +
+      `${name}: Hang on, did you honestly think I'd say yes?`,
     noCharacters: "No characters yet. Create one to start a conversation.",
     deleteTitle: (name: string) => `Delete ${name}?`,
     deleteSolo: (count: number) =>

@@ -32,9 +32,9 @@ export const frUi: UiStrings = {
   },
 
   responseLength: {
-    short: { label: "Brèves", reply: "brève", description: "3 à 6 phrases naturelles" },
-    normal: { label: "Normales", reply: "normale", description: "Une réponse développée" },
-    long: { label: "Longues", reply: "longue", description: "Une réponse très détaillée" },
+    short: { label: "Brèves", reply: "brève", description: "1 ou 2 phrases parlées" },
+    normal: { label: "Normales", reply: "normale", description: "2 à 4 phrases, plus si besoin" },
+    long: { label: "Longues", reply: "longue", description: "Des tirades quand ça s'y prête" },
   },
 
   sidebar: {
@@ -268,6 +268,13 @@ export const frUi: UiStrings = {
     stableTraitsHint:
       "Quelques mots facultatifs pour stabiliser sa personnalité.",
     traitsPlaceholder: "Ex. curieux, direct, protecteur",
+    speechExamples: "Sa façon de parler",
+    speechExamplesHint:
+      "Quelques répliques typiques, en petits échanges séparés par une ligne vide. " +
+      "C’est ce qui donne au personnage une voix à lui.",
+    speechExamplesPlaceholder: (name: string, userName: string) =>
+      `${userName} : On y va ?\n${name} : Deux minutes. Je finis mon café.\n\n` +
+      `${name} : Non mais attends, t’as vraiment cru que j’allais dire oui ?`,
     noCharacters: "Aucun personnage. Créez-en un pour commencer une conversation.",
     deleteTitle: (name: string) => `Supprimer ${name} ?`,
     deleteSolo: (count: number) =>

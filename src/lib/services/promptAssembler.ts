@@ -13,8 +13,10 @@ import type { ChatMessage } from "./llmClient";
 import { responseLengthInstruction } from "./inference";
 import { sheetLanguageDiffers } from "./language";
 import { NO_LORE, selectLore, type LoreSelection } from "./lorebook";
-import { publicText, recentGestures } from "./messageFormat";
+import { limitGestures, publicText, recentGestures } from "./messageFormat";
 import { rankByRelevance, recallPassages, type RecallDocument } from "./recall";
+import { repeatedPhrases } from "./stagnation";
+import { selectSpeechExamples } from "./speechExamples";
 import {
   buildSceneBlock,
   renderTranscript,
@@ -121,6 +123,9 @@ export const MEMORY_FACTS_CONTEXT_RATIO = 0.25;
 /** Part du contexte réservée aux souvenirs retrouvés, et son plafond absolu. */
 export const RECALL_CONTEXT_RATIO = 0.1;
 export const RECALL_MAX_TOKENS = 1000;
+/** Part du contexte que peuvent occuper les exemples de répliques, et son plafond. */
+export const SPEECH_EXAMPLES_CONTEXT_RATIO = 0.08;
+export const SPEECH_EXAMPLES_MAX_TOKENS = 700;
 /** Répliques récentes qui servent de requête pour retrouver les souvenirs. */
 const RECALL_QUERY_WEIGHTS = [1, 1, 1.5, 2.5];
 
@@ -176,9 +181,15 @@ function buildSystemPrompt(
   const ownDescription =
     description && !systemPrompt.includes(description) ? description : null;
   parts.push(a.identity(persona.name, systemPrompt, ownDescription));
-  // La voix vient juste après l'identité : c'est elle qui dit que la fiche du
-  // personnage l'emporte sur les règles de style qui suivent.
+  // La voix vient juste après l'identité : elle dit ce qu'on garde de la fiche
+  // (sa façon de parler) et ce qu'on n'en garde pas (sa prose de roman).
   parts.push(a.voice());
+  // Juste après la consigne de voix, ce qui la rend concrète : le modèle
+  // imite des répliques bien mieux qu'il ne suit une description de style.
+  const examples = speechExamplesFor(input);
+  if (examples) {
+    parts.push(a.speechExamples(persona.name, examples));
+  }
   parts.push(a.humanInterlocutor(userName, userGender));
 
   if (persona.stableTraits.length > 0) {
@@ -189,11 +200,6 @@ function buildSystemPrompt(
   // dans le préfixe stable, avec la fiche.
   if (lore.constant.length > 0) {
     parts.push(a.knowledge(lore.constant));
-  }
-
-  const lengthInstruction = responseLengthInstruction(persona.maxOutputTokens, pack);
-  if (lengthInstruction) {
-    parts.push(a.responseLength(lengthInstruction));
   }
 
   parts.push(a.emotionalPlay());
@@ -250,6 +256,15 @@ function buildSystemPrompt(
   return parts.join("\n\n");
 }
 
+/** Exemples de répliques du personnage qui tiennent dans leur part du contexte. */
+function speechExamplesFor(input: AssembleInput): string | null {
+  const budget = Math.min(
+    SPEECH_EXAMPLES_MAX_TOKENS,
+    Math.floor(input.contextTokens * SPEECH_EXAMPLES_CONTEXT_RATIO),
+  );
+  return selectSpeechExamples(input.persona.speechExamples, budget, estimateTokens);
+}
+
 /**
  * Tout ce qui change à chaque requête, transmis après l'historique pour ne
  * pas invalider le cache d'attention des messages qui précèdent.
@@ -283,14 +298,19 @@ function buildVolatileBlock(input: AssembleInput, lore: LoreSelection = NO_LORE)
     );
   }
 
-  volatileParts.push(
-    a.temporalContext({
-      localTime: temporal.localTime,
-      weekday: temporal.weekday,
-      dayPeriodLabel: pack.temporal.dayPeriodLabels[temporal.dayPeriod],
-      elapsedLabel: temporal.elapsedLabel,
-    }),
-  );
+  // Une situation de départ fixe le temps de la fiction : l'horloge réelle la
+  // contredisait (« un vendredi après-midi » dans une scène qui se passe un
+  // soir d'automne), et les personnages la ressassaient.
+  if (!input.sceneDescription?.trim()) {
+    volatileParts.push(
+      a.temporalContext({
+        localTime: temporal.localTime,
+        weekday: temporal.weekday,
+        dayPeriodLabel: pack.temporal.dayPeriodLabels[temporal.dayPeriod],
+        elapsedLabel: temporal.elapsedLabel,
+      }),
+    );
+  }
 
   if (scene?.addressing) {
     volatileParts.push(a.thisTurn(scene.addressing));
@@ -336,7 +356,20 @@ function buildVolatileBlock(input: AssembleInput, lore: LoreSelection = NO_LORE)
   // Les consignes de forme placées en haut s'oublient vite : sans ce rappel,
   // chaque réplique finissait par s'ouvrir sur une longue didascalie de
   // clichés (« mon cœur cognant dans ma poitrine »).
-  volatileParts.push(a.voiceReminder(recentGestures(input.recentMessages)));
+  // La longueur aussi : placée en haut, elle cédait devant l'historique, et
+  // les répliques s'allongeaient en paragraphes de roman.
+  volatileParts.push(a.responseLength(responseLengthInstruction(input.persona.maxOutputTokens, pack)));
+  // Ses propres tics aussi : sans eux, chaque personnage ressassait les mêmes
+  // formules d'une réplique à l'autre.
+  const speakerId = scene?.speakerId ?? input.persona.id;
+  const names = [input.persona.name, input.userName ?? "", ...(scene?.otherNames ?? [])];
+  volatileParts.push(
+    a.voiceReminder(
+      recentGestures(input.recentMessages),
+      repeatedPhrases(input.recentMessages, speakerId, names),
+      speechExamplesFor(input) !== null,
+    ),
+  );
 
   // Une fiche importée dans une autre langue tire le personnage vers elle :
   // la consigne du haut ne suffit pas toujours, on la redit à la fin.
@@ -455,9 +488,15 @@ export function assemblePrompt(input: AssembleInput): AssembledPrompt {
   );
   const volatileBlock = buildVolatileBlock(input, lore);
 
-  const usable = input.recentMessages.filter(
-    (m) => m.content.trim().length > 0 && m.status !== "error",
-  );
+  // Les répliques passées sont montrées au modèle dans la forme qu'on attend
+  // de lui (un geste au plus) : il imite l'historique plus que les consignes.
+  const usable = input.recentMessages
+    .filter((m) => m.content.trim().length > 0 && m.status !== "error")
+    .map((m) =>
+      m.role === "assistant" && (m.kind ?? "speech") === "speech"
+        ? { ...m, content: limitGestures(m.content) }
+        : m,
+    );
   // En scène de groupe, l'historique est réécrit du point de vue du locuteur :
   // ses répliques restent `assistant`, les autres deviennent des blocs nommés.
   const messages: ChatMessage[] = input.scene

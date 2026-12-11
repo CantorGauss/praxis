@@ -120,3 +120,44 @@ export function recentGestures(
   }
   return gestures;
 }
+
+/** Un geste qui raconte la voix ou le souffle : de la narration de roman. */
+const VOICE_GESTURE = /\b(voix|souffle|voice|breath)\b/i;
+
+/**
+ * Ne garde que le premier geste d'une réplique et retire ceux qui décrivent la
+ * voix ou le souffle. La consigne seule ne suffit pas : un modèle hébergé
+ * enchaînait trois didascalies par réplique (« *ma voix devient glaciale* »),
+ * et chaque réplique de l'historique l'incitait à recommencer.
+ *
+ * En cours de flux (`streaming`), un geste encore ouvert sur la dernière ligne
+ * est masqué jusqu'à sa fermeture : le texte montré ne fait que s'allonger.
+ */
+export function limitGestures(
+  content: string,
+  { max = 1, streaming = false } = {},
+): string {
+  let out = "";
+  let kept = 0;
+  let lastIndex = 0;
+  for (const match of content.matchAll(ACTION_PATTERN)) {
+    out += content.slice(lastIndex, match.index);
+    lastIndex = match.index + match[0].length;
+    if (kept < max && !VOICE_GESTURE.test(match[1])) {
+      kept++;
+      out += match[0];
+    }
+  }
+  let rest = content.slice(lastIndex);
+  if (streaming) {
+    const open = rest.lastIndexOf("*");
+    if (open >= 0 && !rest.slice(open).includes("\n")) rest = rest.slice(0, open);
+  }
+  out += rest;
+  return out
+    .replace(/[ \t]*\n[ \t]*/g, "\n")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/^\s+/, "")
+    .trimEnd();
+}

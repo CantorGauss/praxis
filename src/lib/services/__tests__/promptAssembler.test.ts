@@ -24,6 +24,7 @@ function persona(overrides: Partial<Persona> = {}): Persona {
     avatarSetId: null,
     avatarStyle: null,
     lorebook: null,
+    speechExamples: null,
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
     ...overrides,
@@ -337,13 +338,15 @@ describe("assemblePrompt", () => {
     expect(result.system).not.toContain("Ta fiche");
   });
 
-  it("demande plusieurs phrases naturelles pour une réponse brève", () => {
-    const result = assemblePrompt(
-      baseInput({ persona: persona({ maxOutputTokens: 512 }) }),
-    );
-    expect(result.system).toContain("[LONGUEUR DE RÉPONSE]");
-    expect(result.system).toContain("3 à 6 phrases complètes");
-    expect(result.system).toContain("ni une réponse d'un mot");
+  it("rappelle la longueur visée à la fin du tour, quel que soit le preset", () => {
+    const short = assemblePrompt(baseInput({ persona: persona({ maxOutputTokens: 512 }) }));
+    const tail = short.messages.at(-1)?.content ?? "";
+    expect(tail).toContain("[LONGUEUR DE RÉPONSE]");
+    expect(tail).toContain("une ou deux phrases");
+    expect(short.system).not.toContain("[LONGUEUR DE RÉPONSE]");
+    const normal = assemblePrompt(baseInput()).messages.at(-1)?.content ?? "";
+    expect(normal).toContain("pas un paragraphe");
+    expect(normal.indexOf("[LONGUEUR DE RÉPONSE]")).toBeLessThan(normal.indexOf("[TA FAÇON DE PARLER]"));
   });
 
   it("injecte une réaction immédiate forte à la fin du tour", () => {
@@ -382,19 +385,101 @@ describe("assemblePrompt : élan de la scène", () => {
   it("limite les didascalies des personnages, au plus près de la réplique", () => {
     expect(assemblePrompt(baseInput()).messages.at(-1)?.content).toContain("la plupart des répliques n'en ont pas, jamais plus d'un");
     expect(assemblePrompt(baseInput({ pack: enPrompts })).messages.at(-1)?.content).toContain("most lines have none, never more than one");
+    expect(assemblePrompt(baseInput()).messages.at(-1)?.content).toContain("Ne commence pas par redire ou citer ce qu'on vient de te dire");
+    expect(assemblePrompt(baseInput({ pack: enPrompts })).messages.at(-1)?.content).toContain("Don't open by repeating or quoting what was just said");
+  });
+
+  it("nomme les tics du personnage, pas ceux des autres", () => {
+    const result = assemblePrompt(baseInput({
+      recentMessages: [
+        message("1", "assistant", "Écoute, c'est toi qui crées un problème qui existe pas."),
+        message("2", "user", "Ah bon ?"),
+        message("3", "assistant", "Mais si, tu viens de dire que je mens.", "p2"),
+        message("4", "assistant", "Écoute, je te le redis : un problème qui existe pas."),
+        message("5", "user", "Mais si, tu viens de dire que je mens."),
+      ],
+    }));
+    const content = result.messages.at(-1)?.content ?? "";
+    const reminder = content.slice(content.indexOf("[TA FAÇON DE PARLER]"));
+    expect(reminder).toContain("ne le répète plus :");
+    expect(reminder).toContain("« un problème qui existe pas »");
+    expect(reminder).toContain("« Écoute… »");
+    // Dit par Marc et par Jeff, jamais deux fois par Anna.
+    expect(reminder).not.toContain("tu viens de dire");
+    expect(assemblePrompt(baseInput()).messages.at(-1)?.content).not.toContain("ne le répète plus");
+  });
+
+  it("ne donne plus de prénom en exemple d'ouverture de réplique", () => {
+    const result = assemblePrompt(baseInput({
+      scene: {
+        speakerId: "p1",
+        speakerName: "Anna",
+        speakerGender: "feminine",
+        otherNames: ["Camila"],
+        others: [{ name: "Camila", gender: "feminine" }],
+        label: (m) => m.personaName ?? "Jeff",
+      },
+    }));
+    expect(result.system).toContain("n'ouvre pas tes répliques sur un prénom");
+    expect(result.system).not.toContain("« Jeff, … »");
+  });
+});
+
+describe("assemblePrompt : exemples de répliques", () => {
+  const examples =
+    "Jeff : On y va ?\nAnna : Deux minutes, je finis mon café.\n\nAnna : Sérieux ? Encore ?";
+
+  it("montre la voix du personnage juste après la consigne de voix", () => {
+    const result = assemblePrompt(baseInput({ persona: persona({ speechExamples: examples }) }));
+    const block = result.system.indexOf("[TA VOIX, EN EXEMPLES]");
+    expect(block).toBeGreaterThan(result.system.indexOf("[VOIX]"));
+    expect(block).toBeLessThan(result.system.indexOf("[INTERLOCUTEUR HUMAIN]"));
+    expect(result.system).toContain("Voici comment toi, Anna, tu parles");
+    expect(result.system).toContain("Anna : Sérieux ? Encore ?");
+    expect(result.messages.at(-1)?.content).toContain("Parle comme dans tes exemples de répliques");
+  });
+
+  it("garde la consigne générale quand le personnage n'a pas d'exemples", () => {
+    const result = assemblePrompt(baseInput());
+    expect(result.system).not.toContain("[TA VOIX, EN EXEMPLES]");
+    expect(result.messages.at(-1)?.content).toContain("mots simples, phrases courtes");
+    expect(assemblePrompt(baseInput({ pack: enPrompts, persona: persona({ speechExamples: examples }) })).system)
+      .toContain("[YOUR VOICE, BY EXAMPLE]");
+  });
+
+  it("ne prend que les échanges entiers qui tiennent dans leur part du contexte", () => {
+    const long = `Anna : ${"bla ".repeat(400)}`;
+    const result = assemblePrompt(
+      baseInput({
+        contextTokens: 4096,
+        persona: persona({ speechExamples: `${long}\n\nAnna : Court.` }),
+      }),
+    );
+    expect(result.system).toContain("Anna : Court.");
+    expect(result.system).not.toContain("bla bla");
+  });
+});
+
+describe("assemblePrompt : horloge réelle", () => {
+  it("se tait quand la scène a sa propre situation de départ", () => {
+    const withScene = assemblePrompt(baseInput({ sceneDescription: "Un soir d'automne, dans un salon." }));
+    expect(withScene.messages.at(-1)?.content).not.toContain("[CONTEXTE TEMPOREL]");
+    expect(assemblePrompt(baseInput()).messages.at(-1)?.content).toContain("[CONTEXTE TEMPOREL]");
   });
 });
 
 describe("assemblePrompt : voix des personnages", () => {
-  it("place la voix juste après l'identité et laisse la fiche l'emporter sur le style", () => {
+  it("place la voix juste après l'identité : la façon de parler de la fiche, pas sa prose", () => {
     const fr = assemblePrompt(baseInput()).system;
     expect(fr).toContain("[VOIX]");
-    expect(fr).toContain("Sa propre fiche l'emporte sur les règles de style");
+    expect(fr).toContain("Ce que sa fiche dit de sa façon de parler compte");
+    expect(fr).toContain("une fiche écrite comme un roman décrit le personnage");
     expect(fr.indexOf("[VOIX]")).toBeLessThan(fr.indexOf("[JEU ÉMOTIONNEL]"));
     expect(fr.indexOf("[VOIX]")).toBeGreaterThan(fr.indexOf("Tu es Anna"));
     const en = assemblePrompt(baseInput({ pack: enPrompts })).system;
     expect(en).toContain("[VOICE]");
-    expect(en).toContain("Your character's own description outranks");
+    expect(en).toContain("What your description says about how they talk counts");
+    expect(en).toContain("a description written like a novel describes the character");
   });
 
   it("interdit les clichés corporels et rappelle la façon de parler juste avant la réplique", () => {

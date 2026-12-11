@@ -52,12 +52,17 @@ type Sheet = {
   description: string | null;
   stableTraits: readonly string[];
   lorebook?: { entries: readonly { content: string; enabled: boolean }[] } | null;
+  speechExamples?: string | null;
 };
 
 /** Texte d'une fiche sur lequel juger sa langue (connaissances à part). */
 export function personaSheetText(persona: Sheet): string {
-  return [persona.description ?? "", persona.systemPrompt, persona.stableTraits.join(", ")]
-    .join("\n");
+  return [
+    persona.description ?? "",
+    persona.systemPrompt,
+    persona.stableTraits.join(", "),
+    persona.speechExamples ?? "",
+  ].join("\n");
 }
 
 /** Texte des connaissances actives, jugé séparément : souvent plus long que la fiche. */

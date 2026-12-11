@@ -15,6 +15,7 @@
 import type { Gender, Persona } from "../types";
 import type { AvatarAppearance } from "./avatar";
 import { lorebookFromCard, lorebookToCard, type Lorebook } from "./lorebook";
+import { exampleBlocks, normalizeSpeechExamples } from "./speechExamples";
 
 /** Champs communs aux V2 et V3 (la V1 en est un sous-ensemble à plat). */
 export type CharacterCardData = {
@@ -76,6 +77,7 @@ export type CardPersonaDraft = {
   maxOutputTokens: number | null;
   appearance: unknown;
   lorebook: Lorebook | null;
+  speechExamples: string | null;
 };
 
 const PRAXIS_EXTENSION = "praxis";
@@ -228,8 +230,9 @@ export function cardToPersona(
   const listedTraits = fromPraxis ? null : traitsFromPersonality(personality);
 
   // Le caractère : la description, et la personnalité quand elle est rédigée.
-  // Scénario, message d'accueil et exemples de dialogue décrivent une scène,
-  // que Praxis écrit à chaque conversation : ils ne sont pas repris.
+  // Scénario et message d'accueil décrivent une scène, que Praxis écrit à
+  // chaque conversation : ils ne sont pas repris. Les exemples de dialogue,
+  // si : c'est ce qui donne sa voix au personnage.
   const paragraphs = [description];
   if (personality && !listedTraits && !(fromPraxis && praxisTraits.length > 0)) {
     paragraphs.push(personality);
@@ -263,12 +266,26 @@ export function cardToPersona(
     lorebook: card.character_book
       ? lorebookFromCard(card.character_book, name, userName)
       : null,
+    speechExamples: normalizeSpeechExamples(clean(card.mes_example, name, userName)),
   };
 }
 
 // ---------------------------------------------------------------------------
 // Écriture
 // ---------------------------------------------------------------------------
+
+/**
+ * Exemples de répliques au format SillyTavern : chaque échange ouvert par
+ * <START>, le personnage désigné par {{char}} pour rester juste si la carte
+ * est renommée.
+ */
+function speechExamplesToCard(persona: Persona): string {
+  const name = persona.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const label = new RegExp(`^${name}[ \\t\\u00a0]*:`, "gm");
+  return exampleBlocks(persona.speechExamples)
+    .map((block) => `<START>\n${block.replace(label, "{{char}}:")}`)
+    .join("\n");
+}
 
 /** Données de carte communes aux deux versions écrites. */
 function cardData(persona: Persona, now: Date): CharacterCardData {
@@ -289,7 +306,7 @@ function cardData(persona: Persona, now: Date): CharacterCardData {
     personality: persona.stableTraits.join(", "),
     scenario: "",
     first_mes: "",
-    mes_example: "",
+    mes_example: speechExamplesToCard(persona),
     creator_notes: persona.description ?? "",
     system_prompt: "",
     post_history_instructions: "",

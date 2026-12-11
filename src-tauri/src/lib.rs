@@ -947,6 +947,14 @@ fn migrations() -> Vec<Migration> {
             // SillyTavern) : entrées rappelées sur mots-clés. NULL = aucune.
             sql: "ALTER TABLE personas ADD COLUMN lorebook TEXT;",
         },
+        Migration {
+            version: 16,
+            description: "persona_speech_examples",
+            kind: MigrationKind::Up,
+            // Exemples de répliques du personnage, en texte libre (le
+            // `mes_example` des cartes SillyTavern). NULL = aucun.
+            sql: "ALTER TABLE personas ADD COLUMN speech_examples TEXT;",
+        },
     ]
 }
 

@@ -25,19 +25,17 @@ describe("réglages d'inférence lisibles", () => {
     expect(responseLengthPreset(1900).id).toBe("long");
   });
 
-  it("définit bref comme quelques phrases naturelles, pas un télégramme", () => {
-    const en = responseLengthInstruction(512);
-    expect(en).toContain("3 to 6 complete, natural sentences");
-    expect(en).toContain("neither a one-word answer");
-
-    const fr = responseLengthInstruction(512, frPrompts);
-    expect(fr).toContain("3 à 6 phrases");
-    expect(fr).toContain("ni une réponse d'un mot");
+  it("définit bref comme une ou deux phrases parlées, vivantes", () => {
+    expect(responseLengthInstruction(512)).toContain("one or two sentences");
+    expect(responseLengthInstruction(512, frPrompts)).toContain("une ou deux phrases");
+    expect(responseLengthInstruction(512, frPrompts)).toContain("Courte mais vivante");
   });
 
-  it("ne donne aucune consigne de longueur hors du preset bref", () => {
-    expect(responseLengthInstruction(1024)).toBeNull();
-    expect(responseLengthInstruction(1024, frPrompts)).toBeNull();
+  it("donne une cible à chaque preset, pour que normal ne devienne pas un paragraphe", () => {
+    expect(responseLengthInstruction(1024)).toContain("not a paragraph");
+    expect(responseLengthInstruction(1024, frPrompts)).toContain("deux à quatre phrases parlées");
+    expect(responseLengthInstruction(2048, frPrompts)).toContain("pas de la narration écrite");
+    expect(responseLengthInstruction(null, frPrompts)).toContain("pas un paragraphe");
   });
 });
 

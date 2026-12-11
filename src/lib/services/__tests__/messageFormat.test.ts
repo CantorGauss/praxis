@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   countAsides,
+  limitGestures,
   publicText,
   splitActions,
   splitAsides,
@@ -113,5 +114,39 @@ describe("recentGestures", () => {
     const [long] = recentGestures([line(`*${"très ".repeat(40)}long* Oui.`)]);
     expect(long.length).toBeLessThanOrEqual(81);
     expect(long.endsWith("…")).toBe(true);
+  });
+});
+
+describe("limitGestures", () => {
+  it("garde le premier geste et retire les suivants, en ligne ou seuls sur leur ligne", () => {
+    const raw =
+      "*croise les bras*\n\nTu sais ce que ça veut dire ?\n\n*s'avance d'un pas*\n\n" +
+      "Mais si tu refuses... *sourit, sans chaleur* je te détruis. Pigé ?";
+    expect(limitGestures(raw)).toBe(
+      "*croise les bras*\n\nTu sais ce que ça veut dire ?\n\nMais si tu refuses... je te détruis. Pigé ?",
+    );
+  });
+
+  it("retire les gestes qui racontent la voix ou le souffle, sans les compter", () => {
+    expect(limitGestures("*ma voix est blanche*\n\nJeff.\n\n*pose son verre*\n\nAssez.")).toBe(
+      "Jeff.\n\n*pose son verre*\n\nAssez.",
+    );
+    expect(limitGestures("*her voice drops* Fine. *leaves*")).toBe("Fine. *leaves*");
+  });
+
+  it("ne touche pas une réplique sans geste", () => {
+    expect(limitGestures("Non. Pas ce soir, Jeff.")).toBe("Non. Pas ce soir, Jeff.");
+  });
+
+  it("en cours de flux, masque un geste ouvert et ne fait que s'allonger", () => {
+    const full = "*croise les bras* Bon.\n\n*s'avance d'un pas, lentement* Alors voilà le deal.";
+    let previous = "";
+    for (let i = 1; i <= full.length; i++) {
+      const shown = limitGestures(full.slice(0, i), { streaming: true });
+      expect(shown.startsWith(previous)).toBe(true);
+      expect(shown).not.toContain("s'avance");
+      previous = shown;
+    }
+    expect(limitGestures(full)).toBe("*croise les bras* Bon.\n\nAlors voilà le deal.");
   });
 });

@@ -113,6 +113,8 @@ export type AssemblerPrompts = {
    * l'emporte sur les règles générales de style.
    */
   voice(): string;
+  /** Exemples de répliques du personnage : sa voix, montrée plutôt que décrite. */
+  speechExamples(personaName: string, examples: string): string;
   emotionalPlay(): string;
   /** Ce qui pousse chaque réplique à faire avancer la scène. */
   momentum(): string;
@@ -132,8 +134,13 @@ export type AssemblerPrompts = {
    * plutôt que le haut du prompt.
    */
   identityReminder(personaName: string, description: string): string;
-  /** Rappel de style juste avant la réplique : les consignes de forme s'oublient vite. */
-  voiceReminder(recentGestures: string[]): string;
+  /**
+   * Rappel de style juste avant la réplique : les consignes de forme s'oublient
+   * vite. `repeatedPhrases` : les tics du locuteur, voir `repeatedPhrases`.
+   * `hasExamples` : ses exemples de répliques figurent dans le prompt, et
+   * c'est à eux que le rappel renvoie plutôt qu'à un style général.
+   */
+  voiceReminder(recentGestures: string[], repeatedPhrases: string[], hasExamples: boolean): string;
   /**
    * Rappel de la langue de jeu, en fin de requête, quand la fiche du
    * personnage est écrite dans une autre langue : sans lui, un petit modèle
@@ -352,7 +359,9 @@ export type TemporalPrompts = {
   withApproximate(label: string, duration: string): string;
 };
 
+/** Consigne de longueur, une par preset : le plafond de tokens ne donne aucune cible. */
 export type InferencePrompts = {
-  /** Consigne de longueur ; null quand le preset n'en demande aucune. */
   shortResponse: string;
+  normalResponse: string;
+  longResponse: string;
 };

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { contentWords, detectStagnation, linesSinceNarration } from "../stagnation";
+import {
+  contentWords,
+  detectStagnation,
+  linesSinceNarration,
+  repeatedPhrases,
+} from "../stagnation";
 import type { DialogueIntent, Message } from "../../types";
 
 let counter = 0;
@@ -107,6 +112,43 @@ describe("detectStagnation", () => {
   it("ne compare pas au-delà d'un message de l'utilisateur ou d'une didascalie", () => {
     expect(detectStagnation([...CIRCULAR.slice(0, 4), line("Jeff", "Et le budget ?"), ...CIRCULAR.slice(4)], NAMES)).toBeNull();
     expect(detectStagnation([...CIRCULAR.slice(0, 4), narration("On sonne."), ...CIRCULAR.slice(4)], NAMES)).toBeNull();
+  });
+});
+
+describe("repeatedPhrases", () => {
+  it("relève les expressions qu'un personnage ressasse d'une réplique à l'autre", () => {
+    const scene = [
+      line("Anna", "Écoute, Marc. On se connaît depuis le lycée, c'est toi qui crées un problème qui existe pas."),
+      line("Marc", "Un problème qui existe pas ? Vraiment ?"),
+      line("Anna", "*pose son sac* Écoute. Je suis pas là pour te prendre Jeff, d'accord ?"),
+      line("Jeff", "Calmez-vous."),
+      line("Anna", "Écoute, je le redis : on se connaît depuis le lycée. Je suis pas là pour te prendre Jeff."),
+    ];
+    const phrases = repeatedPhrases(scene, "p-anna", NAMES);
+    expect(phrases).toContain("Écoute…");
+    expect(phrases).toContain("on se connaît depuis le lycée");
+    expect(phrases).toContain("Je suis pas là pour te prendre Jeff");
+    // Une seule fois chez Anna : la reprise de Marc ne compte pas.
+    expect(phrases.join(" ")).not.toContain("problème");
+    // Ni geste, ni simple prénom.
+    expect(phrases.join(" ")).not.toMatch(/sac|^Marc/);
+  });
+
+  it("ne relève ni les mots outils ni une expression à cheval sur deux phrases", () => {
+    const scene = [
+      line("Anna", "Je sais pas. C'est pas pour moi."),
+      line("Anna", "Je sais pas. C'est pas pour moi, tu vois."),
+    ];
+    expect(repeatedPhrases(scene, "p-anna", NAMES)).toEqual([]);
+  });
+
+  it("ne garde qu'une expression par idée", () => {
+    const scene = [
+      line("Anna", "Tu as encore des sentiments pour lui ?"),
+      line("Anna", "Des sentiments pour lui, vraiment ?"),
+      line("Anna", "Je veux savoir : des sentiments pour lui ou pas ?"),
+    ];
+    expect(repeatedPhrases(scene, "p-anna", NAMES)).toEqual(["des sentiments pour lui"]);
   });
 });
 

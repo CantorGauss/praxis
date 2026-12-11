@@ -108,7 +108,7 @@ import {
   type ContextBudget,
 } from "../services/inference";
 import { createRevealer, REVEAL_CHARS_PER_SECOND, type Revealer } from "../services/reveal";
-import { countAsides, publicText } from "../services/messageFormat";
+import { countAsides, limitGestures, publicText } from "../services/messageFormat";
 import { analyzeInteraction, collectProposals, coordinationContext } from "../services/coordination";
 
 export type View = "chat" | "new-chat" | "personas" | "settings";
@@ -2121,14 +2121,16 @@ class AppState {
         revealer.stop();
         if (this.activeReveal === revealer) this.activeReveal = null;
         const raw = rawContent;
-        const content = scene
-          ? cleanSpeakerReply(
-              raw,
-              speaker.name,
-              [...otherNames, ...departedNames],
-              this.userName,
-            )
-          : raw;
+        const content = limitGestures(
+          scene
+            ? cleanSpeakerReply(
+                raw,
+                speaker.name,
+                [...otherNames, ...departedNames],
+                this.userName,
+              )
+            : raw,
+        );
         // À qui le personnage vient de parler, figé une fois pour toutes.
         const addressee = scene
           ? (detectAddressee(publicText(content), [
@@ -2171,7 +2173,7 @@ class AppState {
       streamChat(target, requestId, body, {
         onDelta: (delta) => {
           rawContent += delta;
-          revealer.update(rawContent);
+          revealer.update(limitGestures(rawContent, { streaming: true }));
         },
         // Le flux est fini, pas la lecture : le tour attend que tout soit affiché.
         onDone: () => void revealer.drain().then(() => finalize("complete")),

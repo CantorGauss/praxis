@@ -68,7 +68,10 @@
   let translationError = $state<{ personaId: string; message: string } | null>(null);
   let lastTranslation = $state<{
     personaId: string;
-    before: Pick<Persona, "description" | "systemPrompt" | "stableTraits" | "lorebook">;
+    before: Pick<
+      Persona,
+      "description" | "systemPrompt" | "stableTraits" | "lorebook" | "speechExamples"
+    >;
     /** Connaissances restées dans leur langue. */
     untranslated: number;
   } | null>(null);
@@ -143,6 +146,7 @@
         ...(template ? { portrait: template.portrait } : {}),
       },
       lorebook: null,
+      speechExamples: template?.speechExamples ?? null,
     });
     if (!app.settings.defaultPersonaId) {
       app.settings.defaultPersonaId = created.id;
@@ -251,6 +255,7 @@
           systemPrompt: latest.systemPrompt,
           stableTraits: [...latest.stableTraits],
           lorebook: latest.lorebook,
+          speechExamples: latest.speechExamples,
         },
         untranslated: 0,
       };
@@ -683,6 +688,21 @@
         onchange={(e) =>
           void patch(p, { systemPrompt: e.currentTarget.value.trim() || p.systemPrompt })}
       ></textarea>
+
+      <label class="examples-field">
+        <span>
+          <strong>{s.personas.speechExamples}</strong>
+          <small>{s.personas.speechExamplesHint}</small>
+        </span>
+        <textarea
+          class="examples"
+          rows="5"
+          value={p.speechExamples ?? ""}
+          placeholder={s.personas.speechExamplesPlaceholder(p.name, app.userName)}
+          onchange={(e) =>
+            void patch(p, { speechExamples: e.currentTarget.value.trim() || null })}
+        ></textarea>
+      </label>
 
       {#if showLore}
         <LorebookPanel
@@ -1408,6 +1428,41 @@
     margin: 7px 1px 0;
     color: var(--text-faint);
     font-size: 10.5px;
+  }
+
+  .examples-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 10px;
+  }
+
+  .examples-field > span {
+    display: flex;
+    flex-direction: column;
+    padding: 0 8px;
+  }
+
+  .examples-field strong {
+    color: var(--text-soft);
+    font-size: 12px;
+  }
+
+  .examples-field small {
+    color: var(--text-faint);
+    font-size: 10.5px;
+  }
+
+  .examples {
+    width: 100%;
+    background: transparent;
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-family: var(--font-stage);
+    font-size: 13.5px;
+    line-height: 1.55;
+    resize: vertical;
   }
 
   .traits-field {
